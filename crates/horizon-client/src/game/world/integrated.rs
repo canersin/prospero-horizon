@@ -932,13 +932,8 @@ impl Game<'_> {
         }
         // IntegratedServer.getWorldScreenshotFile: the client grabs the frame
         // the Select World list shows, and needs the save folder for it.
-        self.world_icon = Some(WorldIcon {
-            path: std::env::current_dir()?
-                .join("saves")
-                .join(&folder)
-                .join("icon.png"),
-            last_attempt: None,
-        });
+        let world = std::env::current_dir()?.join("saves").join(&folder);
+        self.world_icon = Some(WorldIcon::new(&world));
         self.integrated = Some(handle);
         Ok(())
     }
@@ -1772,7 +1767,15 @@ fn serve(
     )
     // `IntegratedServer.setSingleplayerProfile`: the account this world belongs to
     // (an older world's offline owner moves to it at open).
-    .map(|request| request.owned_by(&launch.player, launch.owner))
+    // A player who changed their name, or got an account of another, owns the worlds of the name before.
+    .map(|request| {
+        let folder = horizon_client::logging::player_dir();
+        let kept = horizon_client::offline_name::kept(&folder);
+        let former = (kept.as_ref() == Some(&launch.player))
+            .then(|| horizon_client::offline_name::former(&folder))
+            .flatten();
+        request.owned_by(former.as_ref().unwrap_or(&launch.player), launch.owner)
+    })
     .and_then(|request| {
         WorldLoader::start(
             request,

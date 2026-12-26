@@ -126,6 +126,10 @@ winit = { version = "0.30.13", features = ["android-native-activity"] }
 # DirectX 12 driver (`graphicsApi`, graphics.rs).
 wgpu = { version = "31.0.1", default-features = false, features = ["gles"] }
 
+# The pad of a PlayStation 5 title (docs/ps5.md), in place of the `controllers` feature.
+[target.'cfg(target_vendor = "ps5")'.dependencies]
+horizon-ps5-pad = { path = "../horizon-ps5-pad" }
+
 [features]
 # Source retention only: not compiled/tested on the fork; incompatible with typed residency.
 # Do not enable (including via --all-features); integration is tracked in arismoko/horizon#3491.

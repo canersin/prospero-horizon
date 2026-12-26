@@ -11470,7 +11470,9 @@ impl Renderer {
             for (mark, ms) in timer.marked.drain(..) {
                 native.prepass_sample(mark, ms);
             }
-            if !frame.title {
+            // Not on the PS5: its GPU is always the same one and the pre-pass always won there, while each
+            // trial's turns were felt as stutter.
+            if !frame.title && !cfg!(target_vendor = "ps5") {
                 let size = world_depth.texture().size();
                 let key = prepass_tune::Key {
                     pixels: size.width as f32 * size.height as f32,

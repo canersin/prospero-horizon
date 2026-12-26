@@ -292,7 +292,7 @@ fn parse_decoder_priority(value: Option<String>) -> bool {
 /// world generation and chunk encoding on every other core don't hold a tick
 /// back (the client asks the same for its render thread, so they don't hold
 /// a frame back either): user-interactive quality of service on macOS,
-/// above-normal priority on Windows. Nothing elsewhere: Linux lets an
+/// above-normal priority on Windows, and a higher one on the PS5. Nothing elsewhere: Linux lets an
 /// unprivileged thread lower its priority but not raise it (and the JVM
 /// leaves it there too). Whether the OS took it.
 pub fn favour_current() -> bool {
@@ -319,9 +319,26 @@ fn favour() -> bool {
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) != 0 }
 }
 
-#[cfg(not(any(target_vendor = "apple", windows)))]
+#[cfg(target_vendor = "ps5")]
+fn favour() -> bool {
+    ps5_priority(650)
+}
+
+#[cfg(not(any(target_vendor = "apple", target_vendor = "ps5", windows)))]
 fn favour() -> bool {
     false
+}
+
+/// Gives the calling thread a priority of the console's: 256 is the first to run and 767 the last, and a title's
+/// threads start at 700. A new thread may take its creator's, so the helpers set theirs too (`behind`).
+#[cfg(target_vendor = "ps5")]
+fn ps5_priority(priority: i32) -> bool {
+    unsafe extern "C" {
+        fn scePthreadSelf() -> *mut std::ffi::c_void;
+        fn scePthreadSetprio(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+    }
+    // SAFETY: the calling thread's own handle.
+    unsafe { scePthreadSetprio(scePthreadSelf(), priority) == 0 }
 }
 
 /// Called by a chunk decoder thread as it starts (the `ChunkDecoder` worker,
@@ -463,10 +480,16 @@ fn behind() -> bool {
     target_os = "linux",
     target_os = "android",
     target_vendor = "apple",
+    target_vendor = "ps5",
     windows
 )))]
 fn behind() -> bool {
     false
+}
+
+#[cfg(target_vendor = "ps5")]
+fn behind() -> bool {
+    ps5_priority(730)
 }
 
 /// Sleeps for `duration` using a high-resolution waitable timer on Windows
@@ -691,7 +714,12 @@ pub fn unfavour_current() -> bool {
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL) != 0 }
 }
 
-#[cfg(not(any(target_vendor = "apple", windows)))]
+#[cfg(target_vendor = "ps5")]
+pub fn unfavour_current() -> bool {
+    ps5_priority(700)
+}
+
+#[cfg(not(any(target_vendor = "apple", target_vendor = "ps5", windows)))]
 pub fn unfavour_current() -> bool {
     false
 }

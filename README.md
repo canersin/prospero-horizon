@@ -1,105 +1,139 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
-    <img src="docs/media/readme/title-light.png" alt="Horizon" width="320">
-  </picture>
-</p>
+# Prospero Horizon
 
-<p align="center">
-  <b>Minecraft 26.4.1, rewritten from scratch in Rust.</b><br>
-  Play on existing worlds and servers.
-</p>
+**English** · [Türkçe](README.tr.md)
 
-<p align="center">
-  <a href="https://playhorizon.dev/download"><img src="docs/media/readme/download-button.png" alt="Download the Horizon launcher for Windows, macOS and Linux" width="400"></a><br>
-  <sub>You need your own copy of Minecraft: Java Edition. Download Horizon only from playhorizon.dev or this repository's <a href="https://github.com/horizon-rust/horizon/releases">Releases</a>. Other sources are not Horizon. See <a href="docs/security.md#official-download-sources">official download sources</a>.</sub>
-</p>
+An unofficial, non-commercial port of [Horizon](https://github.com/horizon-rust/horizon), the open-source Minecraft: Java Edition
+26.4.1 client written in Rust, to PlayStation 5 consoles that run homebrew. It is a native title: no Linux and no Java on the console.
 
-<p align="center">
-  <a href="https://playhorizon.dev/docs/install"><b>Install guide</b></a> ·
-  <a href="https://playhorizon.dev/docs/"><b>Docs</b></a> ·
-  <a href="https://playhorizon.dev/mods"><b>Mods</b></a> ·
-  <a href="#official-smp"><b>SMP</b></a> ·
-  <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
-</p>
+> **Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.** Not associated with Sony
+> Interactive Entertainment or the Horizon project either. Please report problems with this port
+> [here](https://github.com/canersin/prospero-horizon/issues), not to Horizon.
 
-<p align="center">
-  <b>Official SMP:</b> <code>play.playhorizon.dev</code><br>
-  <sub>Running on Horizon's Rust server. Join with Horizon or any Minecraft: Java Edition 26.3 client.</sub>
-</p>
+**The download has no Minecraft files in it.** You make them on a computer from your own copy of the game, once, and copy them to the
+console. The steps are below.
 
-<p align="center">
-  <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
-</p>
+## What you need
 
-<p align="center">
-  <img src="docs/media/readme/signs.webp" alt="Three wooden signs: 3.5x faster start than modded Java, 38 percent more FPS than Java with Sodium, and a mod API to port your mods to Rust" width="100%">
-</p>
+- A PS5 that already runs homebrew, with a loader that installs titles from `/data/homebrew` and lets them use `/data`. This port was
+  tested on **one console, system software 14.23**, with kstuff, ShadowMountPlus and nexHEN. Others may work; nobody has tried yet.
+- A way to copy files to the console: an FTP payload or a web file manager.
+- Your own copy of **Minecraft: Java Edition**, and a Windows, macOS or Linux computer.
+- About 1.5 GB free on the console.
 
-<p align="center">
-  <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
-</p>
+## Install
 
-<h2 align="center">Official SMP</h2>
+### 1. Make the game files on your computer
 
-<p align="center">
-  Our community survival server at <code>play.playhorizon.dev</code> runs on Horizon's own Rust server.<br>
-  Everyone is welcome with Horizon or any Minecraft: Java Edition 26.3 client, no mods required. Say hi on <a href="https://discord.gg/playhorizon">Discord</a>.
-</p>
+1. Install the Horizon launcher from [playhorizon.dev](https://playhorizon.dev) and sign in with the Microsoft account that owns
+   Minecraft: Java Edition.
+2. Let it install its newest version for Minecraft **26.4.1**, and start the game once. Before the first start it prepares the game files.
+3. Open the launcher's folder:
 
-<h2 align="center">What you get</h2>
+   | Computer | Folder |
+   |---|---|
+   | Windows | `%APPDATA%\horizon-launcher\versions` (paste it in Explorer's address bar) |
+   | macOS | `~/Library/Application Support/horizon-launcher/versions` (Finder: Go → Go to Folder) |
+   | Linux | `~/.local/share/horizon-launcher/versions` |
 
-- **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.
-- **Multiplayer:** play on vanilla and Horizon servers or over LAN, or share your world with friends by invite code. You can [host a server](https://playhorizon.dev/docs/hosting) too.
-- **Mods:** Horizon's own mod system, with mods like zoom and a minimap, and shader packs. Browse the [catalogue](https://playhorizon.dev/mods) or [make a mod](https://playhorizon.dev/docs/make-a-mod).
-- **Beyond vanilla:** terrain up to 1,024 chunks away, HDR, controller support, graphics presets and dynamic lights.
-- **Dedicated server:** Server software for high performance, low memory usage, and near instant startup. See [the server benchmark](docs/performance/server-benchmarks.md).
+4. Open the newest version's folder, then `.local`, then `horizon-client`. On macOS and Linux `.local` is hidden: show hidden files with
+   Cmd+Shift+. or Ctrl+H. The folder **`26.4.1`** in there is the one you need.
 
-<h2 align="center">What you need</h2>
+**Check it:** the `26.4.1` folder has a file `horizon-resources.json`, and `horizon-prepare.json` in it says `"output_version": 6`.
+With another number this release may not start with those files.
 
-- **Your own copy of Minecraft: Java Edition.** Horizon ships no Minecraft files. It builds them from the game you bought, so install version 26.4.1 and start it once.
-- **Windows, macOS or Linux:** Windows on x64 or ARM64, macOS 12 or later, Linux on x86-64.
+### 2. Copy the title to the console
 
-<h2 align="center">Made by the Horizon Team</h2>
+1. Download `PPSA99264.zip` from [Releases](https://github.com/canersin/prospero-horizon/releases) and unpack it.
+2. Copy the folder `PPSA99264` to `/data/homebrew/`.
 
-<table align="center">
-  <tr>
-    <td align="center" width="140"><a href="https://github.com/kacpherek"><img src="https://github.com/kacpherek.png?size=160" width="80" alt="Kacper"><br><b>Kacper</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/Online5277"><img src="https://github.com/Online5277.png?size=160" width="80" alt="Cosmic"><br><b>Cosmic</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/levzzz5154"><img src="https://github.com/levzzz5154.png?size=160" width="80" alt="levzzz"><br><b>levzzz</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/rdbtCVS"><img src="https://github.com/rdbtCVS.png?size=160" width="80" alt="rdbt"><br><b>rdbt</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/dezer-x"><img src="https://github.com/dezer-x.png?size=160" width="80" alt="Anthony S"><br><b>Anthony S</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/NikitaMGrimm"><img src="https://github.com/NikitaMGrimm.png?size=160" width="80" alt="Nikita"><br><b>Nikita</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/ludovic111"><img src="https://github.com/ludovic111.png?size=160" width="80" alt="Ludovic Marie"><br><b>Ludovic Marie</b></a><br><sub>Founder</sub></td>
-  </tr>
-</table>
+### 3. Copy the game files to the console
 
-<p align="center">
-  <sub>and everyone who has contributed</sub><br><br>
-  <a href="https://github.com/horizon-rust/horizon/graphs/contributors">Everyone who has contributed to Horizon</a>
-</p>
+Copy the `26.4.1` folder to `/data/horizon/` and **rename it to `resources`**. Make `/data/horizon` if it isn't there.
 
-<p align="center">
-  <sub>Sponsored by</sub><br><br>
-  <a href="https://blacksmith.sh"><img src="docs/media/readme/blacksmith.png" alt="CI powered by Blacksmith" width="280" align="middle"></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://coderabbit.link/horizon">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/coderabbit-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="docs/media/readme/coderabbit-light.png">
-      <img src="docs/media/readme/coderabbit-light.png" alt="Code reviews by CodeRabbit" width="260" align="middle">
-    </picture>
-  </a>
-</p>
+It should look like this:
 
-<p align="center">
-  <a href="docs/native-client.md#run-from-a-checkout"><b>Build guide</b></a> ·
-  <a href="docs/README.md"><b>Developer docs</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
-  <a href="GOVERNANCE.md"><b>Governance</b></a> ·
-  <a href="https://opencollective.com/horizonrust"><b>Sponsor</b></a>
-</p>
+```text
+/data
+├── homebrew
+│   └── PPSA99264                    ← from the download
+│       ├── eboot.bin
+│       ├── horizon-wasm-std.wasm
+│       ├── sce_module
+│       └── sce_sys
+└── horizon
+    └── resources                    ← your "26.4.1" folder, renamed
+        ├── horizon-resources.json   ← must be exactly here
+        ├── assets
+        ├── data
+        ├── worldgen
+        └── …
+```
 
-<sub>Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), for the project's original work. Code merged before the move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md). Founded by [Ludovic Marie](https://lu4ovic.com) and built by the Horizon Team and [its contributors](https://github.com/horizon-rust/horizon/graphs/contributors) (GitLab period: [credits](docs/gitlab-period-credits.md)). You can support it on [Open Collective](https://opencollective.com/horizonrust) (fiscally hosted by [Open Source Collective](https://opencollective.com/opensource)), where every income and expense is public.</sub>
+Two mistakes to look for: `/data/horizon/resources/26.4.1/…` (one folder too deep), and a copy that stopped halfway. It is about 29,000
+small files, so FTP takes a while.
 
-<sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).</sub>
+Without FTP you can put the folder in the title instead, as `PPSA99264/resources`, before you copy the title. Keep such a copy to
+yourself: those files are Mojang's.
+
+### 4. Play
+
+Start **Prospero Horizon** from the home screen. Its launcher asks for a player name and opens your worlds. The first start is slower than
+the later ones.
+
+**To update**, replace `/data/homebrew/PPSA99264`. Worlds, settings and game files are in `/data/horizon` and stay.
+
+## If it doesn't start
+
+- **"No game files"**: `/data/horizon/resources/horizon-resources.json` isn't there. Compare with the picture above.
+- **It closes**: the reason is at the end of `/data/horizon/title.log`. The game's own log is `/data/horizon/logs/latest.log`.
+- **It says it can't be started**: start your homebrew loader again, then the title.
+
+To report a problem, open an [issue](https://github.com/canersin/prospero-horizon/issues) with your system software version, your loader
+and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds sign-in tokens.
+
+## What works
+
+- Singleplayer worlds, drawn by the console's GPU through Vulkan at 4K
+- Sound, on the television and on headphones plugged into the controller
+- DualSense, Xbox controllers on a USB cable, USB keyboards and mice
+- A launcher for the controller, with player profiles, worlds and skins
+- Resource packs, shader packs and Horizon's WebAssembly mods, found and turned on in the launcher
+
+## What doesn't, yet
+
+- **Signing in with Microsoft.** It is written, but Mojang has to approve this port's app first. Until then the last step is refused, so
+  play is offline and servers in online mode can't be joined.
+- **Servers in offline mode** can be entered as an address; nobody has tried one on a console yet.
+- **Local splitscreen** is written and not confirmed on a console. Each player needs a console user of their own.
+- Native and Java mods, adaptive triggers, and Xbox controllers without a cable.
+
+## Signing in with Microsoft
+
+The launcher uses Microsoft's
+[device code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code): it shows a code, and the player
+signs in on Microsoft's own website, on a phone or a computer.
+
+- The app never sees or asks for a password. It is a public client and has no client secret.
+- It asks for `XboxLive.signin` and `offline_access` only.
+- It checks that the account owns Minecraft: Java Edition, and refuses to sign in one that doesn't.
+- Tokens are sent only to Microsoft, Xbox Live and Minecraft services. They are kept as plain files in `/data/horizon/accounts`, so
+  whoever can read the console's `/data` can use them. Signing out in the launcher deletes them.
+- The port has its own application ID. It doesn't use Horizon's or any other launcher's. A fork of this port must register its own.
+
+## Source and building
+
+The first commit after this page's is Horizon's source as it was; the next one is the port, so its difference is what the port changes.
+How it works and how to build it is in [docs/ps5.md](docs/ps5.md).
+
+## Licences and credits
+
+The source is under Horizon's licence, [LGPL-3.0-or-later](LICENSE), with the [third-party notices](THIRD_PARTY_NOTICES.md). The
+download is linked with GPL-3.0 code, so it is distributed under the [GPL-3.0](LICENSES/GPL-3.0.txt).
+
+- [Horizon](https://github.com/horizon-rust/horizon), which this is a port of
+- [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) and [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK), GPL-3.0, with
+  [Mesa](https://mesa3d.org)'s RADV driver. `libc.prx` is PS5_Vulkan's generated one, not Sony's.
+- [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) and the PS5 homebrew community
+- [ProsperoCraft](https://github.com/mateo-cogeanu/ProsperoCraft), which showed that Minecraft: Java Edition can run on the console
+
+Minecraft is a trademark of Microsoft Corporation. PlayStation is a trademark of Sony Interactive Entertainment Inc.

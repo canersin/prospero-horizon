@@ -128,6 +128,14 @@ pub enum RadialAction {
     QuickActions,
     /// F3's debug screen.
     DebugOverlay,
+    /// F3 with another key, each what its name says (`gamepad::DEBUG_KEYS`).
+    FpsCharts,
+    ChunkBorders,
+    Hitboxes,
+    Spectate,
+    ReloadChunks,
+    AdvancedTooltips,
+    ProfilingChart,
 }
 /// Horizon's own actions are named in its namespace; vanilla's by their key mapping.
 #[cfg(test)]
@@ -145,7 +153,7 @@ const ALIASES: [(&str, RadialAction); 4] = [
 ];
 impl RadialAction {
     /// Every action a slot can hold.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 25] = [
         Self::Inventory,
         Self::Chat,
         Self::Command,
@@ -164,6 +172,13 @@ impl RadialAction {
         Self::Fullscreen,
         Self::QuickActions,
         Self::DebugOverlay,
+        Self::FpsCharts,
+        Self::ChunkBorders,
+        Self::Hitboxes,
+        Self::Spectate,
+        Self::ReloadChunks,
+        Self::AdvancedTooltips,
+        Self::ProfilingChart,
     ];
     /// Its id in the settings file: a vanilla key mapping's name (`key.chat`), or one of
     /// Horizon's own in its namespace (`horizon:emote`).
@@ -196,6 +211,13 @@ impl RadialAction {
             Self::Fullscreen => "key.fullscreen",
             Self::QuickActions => "key.quickActions",
             Self::DebugOverlay => "key.debug.overlay",
+            Self::FpsCharts => "key.debug.fpsCharts",
+            Self::ChunkBorders => "key.debug.showChunkBorders",
+            Self::Hitboxes => "key.debug.showHitboxes",
+            Self::Spectate => "key.debug.spectate",
+            Self::ReloadChunks => "key.debug.reloadChunk",
+            Self::AdvancedTooltips => "key.debug.showAdvancedTooltips",
+            Self::ProfilingChart => "key.debug.profilingChart",
         }
     }
     /// The action saved under `id`, its own or one it had before (`ALIASES`).
@@ -236,6 +258,13 @@ impl RadialAction {
             Self::Fullscreen => "horizon.radial.action.key_fullscreen",
             Self::QuickActions => "horizon.radial.action.key_quickActions",
             Self::DebugOverlay => "horizon.radial.action.key_debug_overlay",
+            Self::FpsCharts => "horizon.radial.action.key_debug_fpsCharts",
+            Self::ChunkBorders => "horizon.radial.action.key_debug_showChunkBorders",
+            Self::Hitboxes => "horizon.radial.action.key_debug_showHitboxes",
+            Self::Spectate => "horizon.radial.action.key_debug_spectate",
+            Self::ReloadChunks => "horizon.radial.action.key_debug_reloadChunk",
+            Self::AdvancedTooltips => "horizon.radial.action.key_debug_showAdvancedTooltips",
+            Self::ProfilingChart => "horizon.radial.action.key_debug_profilingChart",
         }
     }
 }
@@ -289,6 +318,7 @@ static EMPTY: Slot = Slot::Empty;
 
 const GENERAL_PAGE_NAME: &str = "horizon.radial.page.general";
 const CAMERA_PAGE_NAME: &str = "horizon.radial.page.camera";
+const DEBUG_PAGE_NAME: &str = "horizon.radial.page.debug";
 
 /// What a page holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -307,13 +337,22 @@ pub enum PageKind {
 pub enum Preset {
     General,
     Camera,
+    /// F3 and its keys, for players without a keyboard.
+    Debug,
 }
 impl Preset {
-    pub const ALL: [Self; 2] = [Self::General, Self::Camera];
+    pub const ALL: [Self; 3] = [Self::General, Self::Camera, Self::Debug];
+    /// The ones a new player has: a console's has no F3 to press.
+    const DEFAULT: &[Self] = if cfg!(target_vendor = "ps5") {
+        &Self::ALL
+    } else {
+        &[Self::General, Self::Camera]
+    };
     fn id(self) -> &'static str {
         match self {
             Self::General => "general",
             Self::Camera => "camera",
+            Self::Debug => "debug",
         }
     }
     fn of_id(id: &str) -> Option<Self> {
@@ -324,22 +363,30 @@ impl Preset {
     /// straight directions, the easiest to flick. `RadialAction::ALL` has the rest.
     fn page(self) -> Page {
         use RadialAction as A;
-        let (name, [up, right, down]) = match self {
-            Self::General => (
-                GENERAL_PAGE_NAME,
-                [A::Advancements, A::Command, A::SocialInteractions],
-            ),
-            Self::Camera => (
-                CAMERA_PAGE_NAME,
-                [A::Screenshot, A::ToggleGui, A::SmoothCamera],
-            ),
+        let actions: &[(usize, RadialAction)] = match self {
+            Self::General => &[
+                (0, A::Advancements),
+                (2, A::Command),
+                (4, A::SocialInteractions),
+            ],
+            Self::Camera => &[(0, A::Screenshot), (2, A::ToggleGui), (4, A::SmoothCamera)],
+            Self::Debug => &[
+                (0, A::DebugOverlay),
+                (1, A::FpsCharts),
+                (2, A::ChunkBorders),
+                (3, A::Spectate),
+                (4, A::Hitboxes),
+                (5, A::ReloadChunks),
+                (6, A::AdvancedTooltips),
+                (7, A::ProfilingChart),
+            ],
         };
         let mut slots: [Slot; SLOTS] = Default::default();
-        for (at, action) in [(0, up), (2, right), (4, down)] {
-            slots[at] = Slot::Action(action);
+        for (at, action) in actions {
+            slots[*at] = Slot::Action(*action);
         }
         Page {
-            name: PageName::Builtin(name),
+            name: PageName::Builtin(self.page_name()),
             kind: PageKind::Fixed(slots),
             preset: Some(self),
             origin: Some(self),
@@ -357,6 +404,7 @@ impl Preset {
         match self {
             Self::General => GENERAL_PAGE_NAME,
             Self::Camera => CAMERA_PAGE_NAME,
+            Self::Debug => DEBUG_PAGE_NAME,
         }
     }
 }
@@ -436,7 +484,7 @@ pub struct Pages {
 impl Default for Pages {
     fn default() -> Self {
         Self {
-            pages: Preset::ALL.map(Preset::page).to_vec(),
+            pages: Preset::DEFAULT.iter().map(|p| p.page()).collect(),
             extra: Vec::new(),
             layout: RADIAL_LAYOUT,
         }

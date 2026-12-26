@@ -158,6 +158,10 @@ stick that doesn't select still walks or turns the view.
 Every hold opens on the first page, so a flick aimed blind always lands on the
 same slot.
 
+On a console the opener, let go with no slot aimed at, opens the quick menu (`quick_menu.rs`): game mode,
+teleport, time, weather and difficulty for a player who may run commands, the command line, and the keys mods
+registered, to press once or hold until a screen opens. B still closes the radial menu without it. With the menu on Toggle the opener opens the radial menu instead.
+
 Two settings in Controller Settings > General, under Radial Menu, change how it
 is held and aimed, saved as `radialMode` and `radialStick` in
 `horizon-controller.txt`:
@@ -273,7 +277,9 @@ The default pages hold only actions with no button of their own that always
 run, so the menu adds to the pad instead of repeating it, on the straight
 directions: General has Advancements (up), Commands (right) and Social (down);
 Camera has Screenshot (up), Hide HUD (right) and Cinematic Camera (down). The
-rest start empty. Slots hold actions from a fixed list
+rest start empty. On a PlayStation 5, whose player may have no F3, a third page (preset `debug`)
+holds the debug screen and what F3 does with other keys: FPS charts, chunk borders, spectator,
+hitboxes, reloading chunks, item details and the profiler chart. Slots hold actions from a fixed list
 (`radial::RadialAction`), those that do everything on their press (Fullscreen,
 Quick Actions and the F3 debug screen besides those of the default pages), each shown
 by a short caption (`horizon.radial.action.*`). Its rules are in

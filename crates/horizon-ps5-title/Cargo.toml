@@ -1,0 +1,24 @@
+[package]
+name = "horizon-ps5-title"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Prospero Horizon, the PlayStation 5 title: the platform's game with Horizon's mod registry plugged in (docs/ps5.md)"
+
+[[bin]]
+name = "prospero-horizon"
+path = "src/main.rs"
+
+[dependencies]
+horizon-game = { path = "../horizon-game", default-features = false, features = ["audio"] }
+horizon-platform = { path = "../horizon-platform", features = ["mod-package"] }
+horizon-addresses = { path = "../horizon-addresses" }
+horizon-release-sign = { path = "../horizon-release-sign" }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[features]
+system-allocator = ["horizon-game/system-allocator"]
+
+[lints]
+workspace = true

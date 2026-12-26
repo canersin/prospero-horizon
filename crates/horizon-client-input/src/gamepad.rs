@@ -445,12 +445,25 @@ pub enum Route {
     Fullscreen,
     /// F3's debug screen, shown or hidden as F3 alone does.
     DebugOverlay,
+    /// What F3 held with this mapping's key does.
+    DebugKey(&'static str),
     /// Does nothing by itself: what reads it asks whether the button is held
     /// (`Minecraft.handleKeybinds`' toolbar keys, held with a hotbar key).
     Held,
     Key(winit::keyboard::KeyCode),
     Mouse(winit::event::MouseButton),
 }
+
+/// The debug keys a pad can press, F3 held with them.
+pub const DEBUG_KEYS: [&str; 7] = [
+    "key.debug.fpsCharts",
+    "key.debug.showChunkBorders",
+    "key.debug.showHitboxes",
+    "key.debug.spectate",
+    "key.debug.reloadChunk",
+    "key.debug.showAdvancedTooltips",
+    "key.debug.profilingChart",
+];
 
 /// The route of a bindable action; `None` for one the pad can't reach.
 pub fn route(action: &str) -> Option<Route> {
@@ -465,6 +478,9 @@ pub fn route(action: &str) -> Option<Route> {
         "key.debug.overlay" => Some(Route::DebugOverlay),
         "key.saveToolbarActivator" | "key.loadToolbarActivator" => Some(Route::Held),
         _ => {
+            if let Some(key) = DEBUG_KEYS.into_iter().find(|key| *key == action) {
+                return Some(Route::DebugKey(key));
+            }
             let default = crate::keybinds::KeyBinds::default_of(action);
             crate::keybinds::mouse_button(default)
                 .map(Route::Mouse)

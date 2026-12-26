@@ -114,6 +114,10 @@ impl Split<'_> {
 
     /// The splitscreen folder in the game folder: `profiles/<name>/` holds each profile.
     fn folder() -> Result<PathBuf> {
+        // The console launcher's profiles are splitscreen's too.
+        if let Some(home) = horizon_client::console_launcher::profiles::shared() {
+            return Ok(home.join("splitscreen"));
+        }
         Ok(std::env::current_dir()?.join("splitscreen"))
     }
 
@@ -279,6 +283,11 @@ impl Split<'_> {
     fn profile_names(&self) -> Result<(Vec<String>, Vec<String>)> {
         let profiles = Self::folder()?.join("profiles");
         let mut offline = horizon_client::split_profiles::store::names(&profiles)?;
+        // The launcher's first profile has no folder of its own.
+        offline.extend(
+            horizon_client::console_launcher::profiles::shared_first()
+                .filter(|first| !offline.iter().any(|n| n.eq_ignore_ascii_case(first))),
+        );
         let mut accounts: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
         accounts.extend(launcher::unavailable());
         offline.retain(|n| !accounts.iter().any(|a| a.eq_ignore_ascii_case(n)));
@@ -320,10 +329,16 @@ impl Split<'_> {
             .find(|a| a.name.eq_ignore_ascii_case(&name))
             .cloned();
         self.guests[i].game.split_auth = account.clone();
-        if account.is_none() && horizon_client::split_profiles::valid_name(&name) {
+        if account.is_none()
+            && horizon_client::split_profiles::valid_name(&name)
+            && !is_launcher_first(&name)
+        {
             horizon_client::split_profiles::store::restore(&profiles, &name)?;
         }
-        let profile = profiles.join(&name);
+        // The launcher's first profile has the home's own settings.
+        let profile = horizon_client::console_launcher::profiles::shared()
+            .filter(|_| is_launcher_first(&name))
+            .map_or_else(|| profiles.join(&name), std::path::Path::to_path_buf);
         let options = profile.join("options.txt");
         let made = if options.exists() {
             None
@@ -420,6 +435,8 @@ impl Split<'_> {
                     || self.taken().iter().any(|n| n.eq_ignore_ascii_case(&name))
                 {
                     Err(horizon_client::lang::tr("horizon.splitscreen.forget_in_use", &[]).into())
+                } else if is_launcher_first(&name) {
+                    Err(horizon_client::lang::tr("horizon.console.remove.first", &[&name]).into())
                 } else {
                     Self::folder().and_then(|f| {
                         Ok(horizon_client::split_profiles::store::hide(
@@ -651,6 +668,11 @@ impl Split<'_> {
 }
 
 /// A name that stays one folder inside `profiles`.
+fn is_launcher_first(name: &str) -> bool {
+    horizon_client::console_launcher::profiles::shared_first()
+        .is_some_and(|first| first.eq_ignore_ascii_case(name))
+}
+
 fn folder_name(name: &str) -> bool {
     !name.is_empty() && name != "." && !name.contains(['/', '\\']) && !name.contains("..")
 }

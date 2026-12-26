@@ -95,6 +95,7 @@ fn a_dialog_keeps_hover_tooltip_and_hand_cursor_under_overlaid_plain_text() {
             dragging: None,
             selecting: None,
             layout: LayoutCache::default(),
+            own: false,
         });
 
         // Locate the placed body line so the cursor hits the overlaid plain text

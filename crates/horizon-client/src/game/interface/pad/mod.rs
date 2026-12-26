@@ -66,7 +66,7 @@ pub(super) struct Pads {
     /// The pad behind `feed`.
     feed_source: Option<PadId>,
     /// The real controllers and the DualSense's output.
-    #[cfg(feature = "controllers")]
+    #[cfg(any(feature = "controllers", target_vendor = "ps5"))]
     devices: hardware::Devices,
     /// The virtual pad of `horizon-ctl pad`.
     injected: PadState,
@@ -177,9 +177,17 @@ mod capture;
 mod guide;
 #[cfg(feature = "controllers")]
 mod hardware;
+#[cfg(all(target_vendor = "ps5", not(feature = "controllers")))]
+#[path = "hardware_ps5.rs"]
+mod hardware;
+#[cfg(not(any(feature = "controllers", target_vendor = "ps5")))]
+mod no_router;
 #[cfg(test)]
 mod parity_tests;
 mod radial_play;
+mod startup;
+#[cfg(target_vendor = "ps5")]
+pub(in crate::game) use startup::LauncherPads;
 #[cfg(test)]
 mod source_tests;
 pub(super) use hardware::{PadId, PadRouter};
@@ -219,7 +227,10 @@ enum Connection {
 }
 
 /// What a controller did since the last frame.
-#[cfg_attr(not(feature = "controllers"), allow(dead_code))]
+#[cfg_attr(
+    not(any(feature = "controllers", target_vendor = "ps5")),
+    allow(dead_code)
+)]
 pub(in crate::game) enum PadEvent {
     Press(PadId, Button),
     /// Disconnected (out of battery, unplugged, out of range).
@@ -259,7 +270,7 @@ impl<Id: Copy + Eq> Played<Id> {
 
 /// A build without the `controllers` feature (the server build, which must not need libudev): no
 /// hardware pads, only `horizon-ctl pad`'s virtual one.
-#[cfg(not(feature = "controllers"))]
+#[cfg(not(any(feature = "controllers", target_vendor = "ps5")))]
 mod hardware {
     use super::{super::Game, Pads};
     use horizon_client::gamepad::{PadState, Pulse, Rumble};
@@ -275,49 +286,7 @@ mod hardware {
         }
     }
 
-    pub(in crate::game) type PadId = usize;
-    #[derive(Default)]
-    pub(in crate::game) struct PadRouter {}
-    impl PadRouter {
-        pub(in crate::game) fn adopt(&mut self, _: &mut Pads) -> Option<PadId> {
-            None
-        }
-        pub(in crate::game) fn hand_back(&mut self, _: &mut Pads, _: Option<PadId>) {}
-        pub(in crate::game) fn events(&mut self) -> Vec<super::PadEvent> {
-            Vec::new()
-        }
-        pub(in crate::game) fn device(
-            &self,
-            _: PadId,
-        ) -> Option<horizon_client::controller_ui::Device> {
-            None
-        }
-        pub(in crate::game) fn lend_output(&mut self, _: &mut Pads, _: PadId) {}
-        pub(in crate::game) fn reclaim_output(&mut self, _: &mut Pads) {}
-        pub(in crate::game) fn play_rumbles(&mut self, _: &mut Pads, _: Option<PadId>, _: bool) {}
-        pub(in crate::game) fn play_light(&mut self, _: &mut Pads, _: Option<PadId>) {}
-        pub(in crate::game) fn report_status(&self, _: &mut Pads, _: Option<PadId>) {}
-        pub(in crate::game) fn uuid(&self, _: PadId) -> [u8; 16] {
-            [0; 16]
-        }
-        pub(in crate::game) fn state(&self, _: PadId) -> PadState {
-            PadState::default()
-        }
-        pub(in crate::game) fn peaks(&self, _: PadId) -> [[f32; 2]; 2] {
-            [[0.0; 2]; 2]
-        }
-        pub(in crate::game) fn seen(&self, _: PadId) -> horizon_client::gamepad::Seen {
-            Default::default()
-        }
-        pub(in crate::game) fn close_output(&mut self) {}
-        pub(in crate::game) fn name(&self, _: PadId) -> String {
-            String::new()
-        }
-        pub(in crate::game) fn style(&self, _: PadId) -> horizon_client::gamepad::GlyphStyle {
-            horizon_client::gamepad::GlyphStyle::Auto
-        }
-    }
-
+    pub(in crate::game) use super::no_router::{PadId, PadRouter};
     impl Game<'_> {
         pub(super) fn pad_output_off(&mut self) {}
         pub(super) fn pad_output_frame(&mut self) {}
@@ -847,7 +816,16 @@ impl Game<'_> {
             // KeyboardHandler: F3 alone, let go, shows or hides the debug screen.
             Route::DebugOverlay => {
                 if down {
-                    self.debug = !self.debug;
+                    self.set_debug_overlay(!self.debug);
+                }
+                Ok(())
+            }
+            Route::DebugKey(mapping) => {
+                let action = horizon_client::debug_keys::ACTIONS
+                    .into_iter()
+                    .find(|(name, _)| *name == mapping);
+                if let Some((_, action)) = action.filter(|_| down) {
+                    self.run_debug_action(action, false);
                 }
                 Ok(())
             }

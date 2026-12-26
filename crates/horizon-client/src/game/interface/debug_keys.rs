@@ -94,7 +94,7 @@ impl Game<'_> {
     }
 
     /// `DebugScreenEntryList.setOverlayVisible`: rebuild on each visibility transition.
-    fn set_debug_overlay(&mut self, visible: bool) {
+    pub(super) fn set_debug_overlay(&mut self, visible: bool) {
         if self.debug != visible {
             self.debug = visible;
             self.debug_entries.invalidate();
@@ -702,7 +702,7 @@ impl Game<'_> {
         on
     }
     /// One matching mapping of `handleDebugKeys`; whether it counts.
-    fn run_debug_action(&mut self, action: DebugAction, shift: bool) -> bool {
+    pub(super) fn run_debug_action(&mut self, action: DebugAction, shift: bool) -> bool {
         let player = self.player.is_some() && !self.reduced_debug_info();
         match action {
             DebugAction::ReloadChunks => {

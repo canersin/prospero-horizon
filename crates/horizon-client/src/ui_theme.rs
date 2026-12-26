@@ -517,6 +517,52 @@ impl<'a> Ui<'a> {
         self.raw_fill(x1 - r, y0 + r, x1, y1 - r, color);
         self.corners(x0, y0, x1, y1, r, false, color);
     }
+    /// The part `[u0, v0, u1, v1]` of a picture, its corners rounded as a plate's.
+    pub(crate) fn picture(
+        &mut self,
+        picture: &std::sync::Arc<crate::hud::pictures::Picture>,
+        [x, y, w, h]: [f32; 4],
+        [u0, v0, u1, v1]: [f32; 4],
+        radius: f32,
+        tint: u32,
+    ) {
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + w),
+            self.px_y(y + h),
+        );
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let s = self.scale;
+        let batch = &mut *self.batch;
+        let mut part = |a: f32, b: f32, c: f32, d: f32, tint: u32| {
+            let u = |x: f32| u0 + (u1 - u0) * (x - x0) / (x1 - x0);
+            let v = |y: f32| v0 + (v1 - v0) * (y - y0) / (y1 - y0);
+            let place = [a / s, b / s, (c - a) / s, (d - b) / s];
+            batch.part_of(picture, place, [u(a), v(b), u(c), v(d)], tint);
+        };
+        let r = (radius * self.density)
+            .round()
+            .min(((x1 - x0) / 2.0).floor())
+            .min(((y1 - y0) / 2.0).floor());
+        // A corner is a row of pixels at a time, the one its edge crosses drawn as far as it is covered.
+        for i in 0..r as usize {
+            let from_top = i as f32;
+            let across = r - from_top - 0.5;
+            let cut = r - (r * r - across * across).sqrt();
+            let (whole, edge) = (cut.ceil(), color::with_alpha(tint, cut.ceil() - cut));
+            for y in [y0 + from_top, y1 - from_top - 1.0] {
+                part(x0 + whole, y, x1 - whole, y + 1.0, tint);
+                if whole >= 1.0 {
+                    part(x0 + whole - 1.0, y, x0 + whole, y + 1.0, edge);
+                    part(x1 - whole, y, x1 - whole + 1.0, y + 1.0, edge);
+                }
+            }
+        }
+        part(x0, y0 + r, x1, y1 - r, tint);
+    }
     /// A 1px rounded border.
     pub(crate) fn border(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: u32) {
         if color >> 24 == 0 {
@@ -724,6 +770,34 @@ impl<'a> Ui<'a> {
         text: &str,
     ) -> f32 {
         self.text_line(face, size, (size * 1.45).round(), x, y, color, text)
+    }
+    /// A controller button `height` dp tall about `middle`, or its print in a font that has no picture
+    /// of it; its width.
+    pub(crate) fn button_glyph(
+        &mut self,
+        glyph: crate::pad_glyph::Glyph,
+        height: f32,
+        x: f32,
+        middle: f32,
+    ) -> f32 {
+        let (k, pixels) = (self.density / self.scale, height * self.density);
+        let at = [x * k, middle * k];
+        match crate::pad_glyph::draw_centred(self.batch, self.atlas, glyph, at, pixels) {
+            Some(width) => width / k,
+            None => {
+                let (size, line) = (sizes().ui, height);
+                let top = middle - line / 2.0;
+                self.text_line(
+                    Face::Medium,
+                    size,
+                    line,
+                    x,
+                    top,
+                    color::text(),
+                    &glyph.text(),
+                )
+            }
+        }
     }
     pub(crate) fn text_centered(
         &mut self,

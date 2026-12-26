@@ -131,6 +131,7 @@ pub mod join_seq;
 pub mod move_gate;
 /// Game-owned JSON metadata conversion, shared by recipe and API adapters.
 pub use horizon_core::json_nbt;
+pub mod console_launcher;
 pub mod lan;
 pub mod landing;
 pub mod last_server;

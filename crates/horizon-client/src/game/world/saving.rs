@@ -711,7 +711,8 @@ impl Game<'_> {
         {
             return;
         }
-        if icon.path.is_file() {
+        let has_icon = icon.path.is_file();
+        if has_icon && icon.view.is_none() {
             // tryTakeScreenshotIfNeeded's hasWorldScreenshot: it has one, stop asking.
             self.world_icon = None;
             return;
@@ -739,13 +740,17 @@ impl Game<'_> {
             // (minimised) renderer draws no frame to take ours either.
             return;
         }
-        let path = icon.path.clone();
-        if let Some(icon) = self.world_icon.as_mut() {
-            icon.last_attempt = Some(Instant::now());
-        }
+        let Some(icon) = self.world_icon.as_mut() else {
+            return;
+        };
+        icon.last_attempt = Some(Instant::now());
+        let (path, side) = match icon.view.take_if(|_| has_icon) {
+            Some(view) => (view, 512),
+            None => (icon.path.clone(), 64),
+        };
         renderer.screenshot = Some(horizon_client::gfx::ScreenshotRequest {
             path,
-            size: Some([64, 64]),
+            size: Some([side, side]),
             scaled: false,
             background: true,
         });

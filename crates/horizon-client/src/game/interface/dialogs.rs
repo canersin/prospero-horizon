@@ -36,6 +36,8 @@ struct Open {
     selecting: Option<usize>,
     /// Where its parts go, laid out once for each screen size.
     layout: LayoutCache,
+    /// One of the game's own (`quick_menu.rs`), not a server's.
+    own: bool,
 }
 
 /// A dialog a clicked command closed, kept for its confirmation's no.
@@ -149,6 +151,10 @@ impl Game<'_> {
             d.open.as_ref().map(|o| o.dialog.title.plain()),
         )
     }
+    /// The open dialog is one of the game's own.
+    pub(super) fn dialog_own(&self) -> bool {
+        self.dialogs.open.as_ref().is_some_and(|open| open.own)
+    }
     /// The warning icon in the dialog's corner, while the dialog itself shows.
     pub(super) fn dialog_warning_icon(&self) -> Option<[f32; 4]> {
         let d = &self.dialogs;
@@ -220,6 +226,14 @@ impl Game<'_> {
         self.open_dialog(dialog);
     }
 
+    /// A dialog of the game's own: `quick_menu_click` gets its clicks.
+    pub(super) fn open_own_dialog(&mut self, dialog: Dialog) {
+        self.open_dialog(dialog);
+        if let Some(open) = &mut self.dialogs.open {
+            open.own = true;
+        }
+    }
+
     /// The parsed dialog's screen, its inputs at their initial values.
     fn open_dialog(&mut self, dialog: Dialog) {
         let values = dialog.inputs.iter().map(|i| i.control.initial()).collect();
@@ -277,6 +291,7 @@ impl Game<'_> {
                 dragging: None,
                 selecting: None,
                 layout: LayoutCache::default(),
+                own: false,
             });
             game.dialogs.waiting = None;
             game.keys.clear();
@@ -338,6 +353,14 @@ impl Game<'_> {
     /// `DialogScreen.runAction`: the click event, then the screen the dialog's
     /// `after_action` leaves.
     fn run_dialog_action(&mut self, click: Option<Click>, after: AfterAction) -> Result<()> {
+        if self.dialog_own() {
+            self.dialogs.open = None;
+            self.dialog_closed();
+            if let Some(click) = click {
+                self.quick_menu_click(click);
+            }
+            return Ok(());
+        }
         // defaultHandleClickEvent: an open_url never sets the screen itself, so
         // the dialog stays unless the confirmation takes over (Web Links off,
         // or Prompt on Links off, opens nothing or the browser behind it).
@@ -558,30 +581,33 @@ impl Game<'_> {
             true,
         );
         let [wx, wy, ww, wh] = layout.warning;
-        let warn_hover = ui::hovered(cursor, wx, wy, ww, wh);
-        horizon_client::widgets::record("warning", layout.warning, true);
-        // The warning ImageButton: its narration message and tooltip, first
-        // in tab order (group -10).
-        widgets::narratable(|| {
-            let t = |key: &str| Text::translate(key, &[]).plain();
-            widgets::Narratable::button(
-                t("menu.custom_screen_info.button_narration"),
-                layout.warning,
-                true,
-            )
-            .hovered(warn_hover)
-            .hint(t("menu.custom_screen_info.tooltip"))
-            .order(-10)
-        });
-        batch.sprite_scaled(
-            atlas,
-            WARNING_SPRITES[if warn_hover { 2 } else { 0 }],
-            wx,
-            wy,
-            ww,
-            wh,
-            u32::MAX,
-        );
+        let warn_hover = !open.own && ui::hovered(cursor, wx, wy, ww, wh);
+        // Its way out of a server's dialog; the game's own need none.
+        if !open.own {
+            horizon_client::widgets::record("warning", layout.warning, true);
+            // The warning ImageButton: its narration message and tooltip, first
+            // in tab order (group -10).
+            widgets::narratable(|| {
+                let t = |key: &str| Text::translate(key, &[]).plain();
+                widgets::Narratable::button(
+                    t("menu.custom_screen_info.button_narration"),
+                    layout.warning,
+                    true,
+                )
+                .hovered(warn_hover)
+                .hint(t("menu.custom_screen_info.tooltip"))
+                .order(-10)
+            });
+            batch.sprite_scaled(
+                atlas,
+                WARNING_SPRITES[if warn_hover { 2 } else { 0 }],
+                wx,
+                wy,
+                ww,
+                wh,
+                u32::MAX,
+            );
+        }
         let buttons = open.dialog.buttons();
         let in_area = |y: f32| y >= ay && y < ay + ah;
         let mut tooltip = None;
@@ -854,7 +880,7 @@ impl Game<'_> {
             return Ok(());
         };
         let [wx, wy, ww, wh] = layout.warning;
-        if ui::hovered(cursor, wx, wy, ww, wh) {
+        if !self.dialog_own() && ui::hovered(cursor, wx, wy, ww, wh) {
             self.audio.play_button_click();
             self.dialogs.warning = true;
             return Ok(());

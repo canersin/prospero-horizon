@@ -353,6 +353,10 @@ impl super::Instance {
             extensions.push(ext::metal_surface::NAME);
             extensions.push(khr::portability_enumeration::NAME);
         }
+        if cfg!(ps5) {
+            // The title presents on the display itself (vulkan/ps5.rs)
+            extensions.push(khr::display::NAME);
+        }
         if cfg!(drm) {
             // VK_EXT_acquire_drm_display -> VK_EXT_direct_mode_display -> VK_KHR_display
             extensions.push(ext::acquire_drm_display::NAME);
@@ -826,6 +830,9 @@ impl super::Instance {
     ) -> Result<Self, crate::InstanceError> {
         profiling::scope!("Init Vulkan Backend");
 
+        #[cfg(ps5)]
+        let entry = super::ps5::entry();
+        #[cfg(not(ps5))]
         let entry = unsafe {
             profiling::scope!("Load vk library");
             // ohos support is already fixed on ash main, but it's unclear when
@@ -890,6 +897,10 @@ impl super::Instance {
             });
         }
 
+        // Layers come from the Vulkan loader, and a PS5 title has none: its driver is linked in.
+        #[cfg(ps5)]
+        let instance_layers = Ok::<_, vk::Result>(Vec::new());
+        #[cfg(not(ps5))]
         let instance_layers = {
             profiling::scope!("vkEnumerateInstanceLayerProperties");
             unsafe { entry.enumerate_instance_layer_properties() }
@@ -1179,6 +1190,8 @@ impl crate::Instance for super::Instance {
                 let connection = display.connection.expect("Pointer to X-Server is not set.");
                 self.create_surface_from_xcb(connection.as_ptr(), handle.window.get())
             }
+            #[cfg(ps5)]
+            (Rwh::Drm(handle), Rdh::Drm(_)) => self.create_surface_on_ps5_display(handle.plane),
             #[cfg(drm)]
             (Rwh::Drm(handle), Rdh::Drm(display)) => {
                 self.create_surface_from_drm_plane(display.fd, handle.plane)

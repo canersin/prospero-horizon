@@ -1,6 +1,7 @@
 //! The radial menu in play (`horizon-client-input/src/radial.rs` has its rules,
 //! `radial_overlay.rs` draws it): what opens and closes it, what the pad's presses do while it is
 //! open, and what a commit runs.
+use super::super::quick_menu;
 use super::{Game, Result, UI_CLICK_VOLUME};
 use horizon_client::gamepad::MenuJob;
 use horizon_client::gamepad::{self, Button, RadialMode, RadialStick, Rumble};
@@ -138,6 +139,12 @@ impl Game<'_> {
         if self.settings.controller.radial_mode == RadialMode::Toggle && !self.pad.radial.latched()
         {
             self.pad.radial.latch();
+            return Ok(());
+        }
+        // Let go with nothing aimed at, however long it was held: a press is rarely over before the menu shows.
+        if quick_menu::OFFERED && !self.pad.radial.aimed() {
+            self.pad_radial_cancel();
+            self.open_quick_menu();
             return Ok(());
         }
         self.pad_radial_commit(false)

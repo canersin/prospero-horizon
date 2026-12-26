@@ -422,3 +422,73 @@ fn an_install_goes_by_the_record_as_it_is_now() {
     assert!(now.is_none());
     fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+fn a_shader_pack_is_installed_checked_and_never_over_the_players_own() {
+    let mut zip = Vec::new();
+    // An empty archive's end record: a zip without `shaders/`, which is no shader pack.
+    zip.extend_from_slice(b"PK\x05\x06");
+    zip.extend_from_slice(&[0; 18]);
+    let project = serde_json::json!({
+        "id": "glow", "kind": "shader-pack", "name": "Glow", "summary": "Light",
+        "license": "MIT", "source": "https://github.com/someone/glow",
+        "versions": [{ "version": "1.0", "api": "", "game": GAME,
+            "file": { "name": "glow.zip", "url": "file:///glow.zip", "size": zip.len(),
+                "sha256": index::sha256(&zip) } }]
+    });
+    let text = serde_json::json!({ "schema": 1, "projects": [project] }).to_string();
+    let index = Index::parse_local(&text).unwrap();
+    let home = scratch("shader");
+    let refused = install_shader(&index, &home, "glow", &serve(zip.clone()));
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(!home.join("shaderpacks/glow.zip").exists());
+    // One of the player's own under that name stays theirs, and nothing is fetched for it.
+    fs::create_dir_all(home.join("shaderpacks")).unwrap();
+    fs::write(home.join("shaderpacks/glow.zip"), b"mine").unwrap();
+    let never = |_: &str, _: u64| -> Result<Vec<u8>, String> { panic!("fetched") };
+    assert!(install_shader(&index, &home, "glow", &never).is_err());
+    assert_eq!(
+        fs::read(home.join("shaderpacks/glow.zip")).unwrap(),
+        b"mine"
+    );
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_mod_comes_with_the_ones_it_needs_unless_one_has_code() {
+    let project = |id: &str, kind: &str, needs: &[&str]| {
+        let needs: Vec<_> = (needs.iter())
+            .map(|id| serde_json::json!({ "id": id, "version": "*", "sha256": "" }))
+            .collect();
+        let capabilities: &[&str] = if kind == "mod" { &["registries"] } else { &[] };
+        serde_json::json!({
+            "id": id, "kind": kind, "name": id, "summary": id, "license": "MIT",
+            "source": "https://github.com/someone/mods",
+            "versions": [{ "version": "1.0.0", "api": "0.2", "game": GAME,
+                "capabilities": capabilities, "dependencies": needs,
+                "file": { "name": format!("{id}.hmod"), "url": "file:///x", "size": 1,
+                    "sha256": "a".repeat(64) } }]
+        })
+    };
+    // Its manifest declares what a content mod's does.
+    let mut zoom = project("zoom", "mod", &[]);
+    zoom["versions"][0]["wasm"] = serde_json::json!({ "sdk": "c".repeat(40) });
+    let projects = [
+        zoom,
+        project("lens", "mod", &["zoom"]),
+        project("cake", "mod", &["jam", "flour"]),
+        project("jam", "mod", &["flour"]),
+        project("flour", "mod", &[]),
+        project("engine", "native-mod", &[]),
+        project("oven", "mod", &["engine"]),
+    ];
+    let text = serde_json::json!({ "schema": 1, "projects": projects }).to_string();
+    let index = Index::parse_local(&text).unwrap();
+    let needed = |id: &str| {
+        let all = with_needed(&index, index.project(id).unwrap());
+        all.map(|all| all.iter().map(|p| p.id.as_str()).collect::<Vec<_>>())
+    };
+    assert_eq!(needed("cake"), Some(vec!["flour", "jam", "cake"]));
+    assert_eq!(needed("oven"), None);
+    assert_eq!((needed("zoom"), needed("lens")), (None, None));
+}

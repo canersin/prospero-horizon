@@ -173,6 +173,8 @@ use horizon_core::{
 use horizon_core::{geometry::Vec3, random::RandomSource};
 use horizon_mod_package::selection::{Argument, LaunchArguments};
 pub(crate) use launch_options::Options;
+#[cfg(target_vendor = "ps5")]
+pub(crate) use launcher_ps5::arguments as launcher_arguments;
 pub use native_block_entity_draw::BlockEntityDraw;
 pub use native_claimed_items::{HeldItemSlot, ModEvent};
 pub use native_components::NativeComponentError;
@@ -1047,7 +1049,19 @@ fn select_creative_tab(
 /// the last frame grab was asked for.
 struct WorldIcon {
     path: PathBuf,
+    /// A larger one, of where the player is this time, for the console launcher's home page.
+    view: Option<PathBuf>,
     last_attempt: Option<Instant>,
+}
+impl WorldIcon {
+    fn new(world: &std::path::Path) -> Self {
+        use horizon_client::console_launcher::{VIEW, profiles};
+        Self {
+            path: world.join("icon.png"),
+            view: profiles::shared().map(|_| world.join(VIEW)),
+            last_attempt: None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -2320,6 +2334,8 @@ struct Game<'a> {
     dynamic_resolution: horizon_client::dynamic_resolution::DynamicResolution,
     /// Logs a frame rate that fell far at unchanged settings.
     slowdown: frame_autotune::SlowdownWatch,
+    /// Says how evenly the frames came (`frame_times`).
+    frame_times: frame_times::FrameTimes,
     /// The mobs `mob_geometry` drew last frame (`lastEntityRenderStateCount`).
     rendered_mobs: std::cell::Cell<usize>,
     distant_mobs: std::cell::RefCell<creatures::distant_mobs::DistantMobs>,
@@ -6777,10 +6793,7 @@ impl Game<'_> {
         self.audio.set_world(dim.id());
         // LevelStorageAccess.getIconFile: this save's icon.png is what the
         // Select World list shows.
-        self.world_icon = Some(WorldIcon {
-            path: save_root.join("icon.png"),
-            last_attempt: None,
-        });
+        self.world_icon = Some(WorldIcon::new(&save_root));
         let wg = self.level.world_gen(&save_root);
         self.world_flat = wg.is_some_and(|w| w.preset == horizon_client::save::WorldPreset::Flat);
         self.world_debug = wg.is_some_and(|w| w.preset == horizon_client::save::WorldPreset::Debug);
@@ -10001,6 +10014,8 @@ impl Game<'_> {
         }
         self.flush_ime(&mut hud);
         self.native_gui_render_post(&mut hud, self.ui.hide_gui, self.focused);
+        #[cfg(target_vendor = "ps5")]
+        pointer_ps5::draw(self.window.as_deref(), &mut hud, &self.gui.atlas);
         // A mod hiding the reload overlay drew over this frame in
         // `reload_overlay`; its vertices ride on top of the HUD and screen.
         if let Some(mut draw) = self.reload_overlay_draw.take() {
@@ -11662,6 +11677,18 @@ impl Game<'_> {
                             if self.title.is_some() {
                                 self.slowdown.leave_world();
                             }
+                            if frame_times::LOGGED
+                                && self.title.is_none()
+                                && let Some(presented) = presented_elapsed
+                            {
+                                let times = frame_times::Times {
+                                    whole: ms(presented),
+                                    cpu: ms(cpu),
+                                };
+                                if let Some(line) = self.frame_times.frame(times, &frame_spans) {
+                                    log::info!("Horizon: {line}");
+                                }
+                            }
                             // Idle or in the background the frame limit is lower, and a GPU that
                             // rests lowers its clocks. Frames that load terrain count: in flight
                             // some always loads.
@@ -12598,6 +12625,7 @@ impl<'a> Game<'a> {
             ),
             dynamic_resolution: Default::default(),
             slowdown: Default::default(),
+            frame_times: Default::default(),
             rendered_mobs: Default::default(),
             distant_mobs: Default::default(),
             screen_blur_requested: Default::default(),
@@ -12838,8 +12866,9 @@ pub(crate) fn run_with(
     // A player who allows performance statistics also says what their slow frames spent their
     // time in: this thread, which draws the frames, times its steps (wall time only).
     if options.execution_role.is_client()
-        && horizon_telemetry::Consent::load(&horizon_client::logging::game_home())
-            .allows(horizon_telemetry::Kind::Perf)
+        && (frame_times::LOGGED
+            || horizon_telemetry::Consent::load(&horizon_client::logging::game_home())
+                .allows(horizon_telemetry::Kind::Perf))
     {
         horizon_client::spans::record_here(true);
     }

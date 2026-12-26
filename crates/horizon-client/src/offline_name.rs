@@ -11,6 +11,7 @@ use std::{fs, path::Path};
 
 pub const FILE: &str = "horizon-player.txt";
 const KEY: &str = "name:";
+const FORMER_KEY: &str = "formerly:";
 
 /// StringUtil.isValidPlayerName, plus not empty (the login screen sends at least one character).
 pub fn is_valid(name: &str) -> bool {
@@ -38,13 +39,32 @@ pub fn load_or_create(dir: &Path) -> String {
         return name;
     }
     let name = generate(seed());
-    if let Err(e) = fs::write(&path, format!("{KEY}{name}\n")) {
+    if let Err(e) = keep(dir, &name) {
         log::warn!(
             "Horizon: could not keep the player name in {}: {e}",
             path.display()
         );
     }
     name
+}
+
+/// Makes `name` the one kept in `dir`.
+pub fn keep(dir: &Path, name: &str) -> std::io::Result<()> {
+    fs::write(dir.join(FILE), format!("{KEY}{name}\n"))
+}
+
+/// `to` from now on, once `from` ([`former`]).
+pub fn rename(dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
+    fs::write(dir.join(FILE), format!("{KEY}{to}\n{FORMER_KEY}{from}\n"))
+}
+
+/// The name before the one kept in `dir`: older worlds call their player by it.
+pub fn former(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join(FILE)).ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix(FORMER_KEY))
+        .filter(|name| is_valid(name))
+        .map(str::to_owned)
 }
 
 fn parse(text: &str) -> Option<String> {

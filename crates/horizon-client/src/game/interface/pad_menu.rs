@@ -414,10 +414,10 @@ impl Game<'_> {
 
     /// Where the focus starts on a prompt: on what answers no, when it has that, so a press meant
     /// for the game can't accept anything. A dialog with text to fill in starts on its first
-    /// input; its warning icon comes last.
+    /// input, and one of the game's own, which was asked for, on its first button; the warning icon comes last.
     fn pad_prompt_first(&self, targets: &[Target]) -> Option<Target> {
         use widgets::Action;
-        if !self.dialog_starts_typing() {
+        if !self.dialog_starts_typing() && !self.dialog_own() {
             let declared = widgets::last_actions(self.key_screen());
             let no = declared
                 .iter()

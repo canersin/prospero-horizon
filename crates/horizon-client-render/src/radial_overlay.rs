@@ -87,6 +87,13 @@ pub fn icon(action: RadialAction) -> Icon {
         // Vanilla's own info mark, as on its dialogs.
         RadialAction::QuickActions => Icon::Sprite("icon/info"),
         RadialAction::DebugOverlay => Icon::Item("minecraft:debug_stick"),
+        RadialAction::FpsCharts => Icon::Item("minecraft:clock"),
+        RadialAction::ChunkBorders => Icon::Item("minecraft:structure_void"),
+        RadialAction::Hitboxes => Icon::Item("minecraft:armor_stand"),
+        RadialAction::Spectate => Icon::Item("minecraft:ender_eye"),
+        RadialAction::ReloadChunks => Icon::Item("minecraft:grass_block"),
+        RadialAction::AdvancedTooltips => Icon::Item("minecraft:name_tag"),
+        RadialAction::ProfilingChart => Icon::Item("minecraft:comparator"),
     }
 }
 

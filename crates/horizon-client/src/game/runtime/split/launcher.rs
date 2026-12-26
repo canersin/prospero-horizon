@@ -22,7 +22,11 @@ pub(in crate::game) fn read_now() {
 
 fn read() -> (Vec<Arc<AuthSession>>, Vec<String>) {
     let Ok(json) = std::env::var("HORIZON_ACCOUNT_SESSIONS") else {
-        return Default::default();
+        // A console's launcher is in this process, and hands them over itself.
+        return (
+            horizon_client::console_launcher::accounts::others(),
+            Vec::new(),
+        );
     };
     parse(&json)
 }

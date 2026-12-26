@@ -30,6 +30,8 @@ pub mod conv;
 mod descriptor;
 mod device;
 mod drm;
+#[cfg(ps5)]
+mod ps5;
 mod instance;
 mod memory;
 mod pnext_chain;

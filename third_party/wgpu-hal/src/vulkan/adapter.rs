@@ -2572,11 +2572,14 @@ impl super::Instance {
             if driver.conformance_version.major == 0 {
                 if driver.driver_id == vk::DriverId::MOLTENVK {
                     log::debug!("Adapter is not Vulkan compliant, but is MoltenVK, continuing");
-                } else if self
-                    .shared
-                    .flags
-                    .contains(wgt::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER)
+                } else if cfg!(ps5)
+                    || self
+                        .shared
+                        .flags
+                        .contains(wgt::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER)
                 {
+                    // The console's RADV declares no conformance version, and there is no
+                    // other adapter to use instead.
                     log::debug!("Adapter is not Vulkan compliant: {}", info.name);
                 } else {
                     log::debug!(

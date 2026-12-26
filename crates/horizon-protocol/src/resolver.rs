@@ -6,6 +6,9 @@ use crate::{Error, Result};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6, ToSocketAddrs};
 
 mod dns;
+#[cfg(target_vendor = "ps5")]
+#[allow(unsafe_code)]
+mod ps5;
 
 #[derive(Debug)]
 pub(crate) struct Resolved {

@@ -102,6 +102,16 @@ offers subgroups only from MSL 2.1 and ray queries only from MSL 2.4, which Meta
 them. It is licensed under MIT or Apache-2.0; both licenses are in that folder
 (`LICENSE.MIT`, `LICENSE.APACHE`).
 
+On PlayStation 5 its Vulkan backend calls the driver linked into the title and presents on the
+display through `VK_KHR_display` (docs/ps5.md).
+
+## winit
+
+`third_party/winit` is [winit](https://github.com/rust-windowing/winit) 0.30.13 by the winit
+contributors, without its examples and tests, and with a PlayStation 5 backend
+(`src/platform_impl/ps5`, docs/ps5.md). It is licensed under Apache-2.0; the license is in that folder
+(`LICENSE`).
+
 ## naga
 
 `third_party/naga` is [naga](https://github.com/gfx-rs/wgpu) 31.0.1 by the gfx-rs developers, with

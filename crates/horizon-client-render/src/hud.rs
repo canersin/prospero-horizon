@@ -136,11 +136,10 @@ pub struct HudAtlas {
     /// mod sprite sources), keyed by canonical GUI id (`container/slot`, `mymod:panel`): `Some`
     /// for a live sprite, `None` for one removed by a filter/`Remove` or whose origin failed.
     pub gui_sprites: HashMap<String, Option<Rect>>,
-    /// The controller art filtered to the size a view at GUI scale 1 shows it, by the
-    /// sprite it belongs to: the packed art is twice the
-    /// drawn size, so scale 2 samples it whole while scale 1 would halve it again and
-    /// nearest sampling would drop a pack art's thin strokes.
-    pub at_scale_one: HashMap<String, Rect>,
+    /// The controller art filtered to the sizes the GUI scales below its own show it at, by the
+    /// sprite it belongs to, smallest first: nearest sampling of the whole art there would drop
+    /// its thin strokes.
+    pub smaller: HashMap<String, Vec<Rect>>,
     /// Resolved player-profile names and UUIDs for inline head components.
     pub object_skins: HashMap<String, String>,
     pub object_skins_revision: u64,
@@ -1320,7 +1319,7 @@ impl HudAtlas {
             height: 1,
             sprites: HashMap::new(),
             gui_sprites: HashMap::new(),
-            at_scale_one: HashMap::new(),
+            smaller: HashMap::new(),
             object_skins: HashMap::new(),
             object_skins_revision: Self::next_revision(),
             translucent: HashSet::new(),
@@ -1400,7 +1399,7 @@ impl HudAtlas {
             height,
             sprites,
             gui_sprites: HashMap::new(),
-            at_scale_one: HashMap::new(),
+            smaller: HashMap::new(),
             translucent: HashSet::new(),
             flags: HashMap::new(),
             object_skins: HashMap::new(),
@@ -2026,11 +2025,10 @@ impl HudAtlas {
                 images.push(image);
             }
         }
-        // The controller art filtered to the size a view at GUI scale 1 draws it (the
-        // sprite a pack replaces included): the packed art is twice that, and nearest
-        // sampling halves it at scale 1, dropping the thin strokes of a pack's art.
-        let (scale_one, scale_one_names) = crate::pad_glyph::scale_one_images(&images, &animated);
-        images.extend(scale_one);
+        // The controller art filtered to the sizes smaller GUI scales draw it at (the sprite
+        // a pack replaces included): nearest sampling there would drop its thin strokes.
+        let (smaller_images, smaller_names) = crate::pad_glyph::smaller_images(&images, &animated);
+        images.extend(smaller_images);
         if full {
             // Official Recipes artwork from Just Enough Items, under MIT.
             for (name, png) in crate::jei_sprites::SPRITES {
@@ -2132,7 +2130,7 @@ impl HudAtlas {
             .ok_or_else(|| format!("a {width}x{height} atlas is past the 1 GiB limit"))?;
         let mut pixels = vec![0u8; bytes];
         let mut sprites = HashMap::new();
-        let mut at_scale_one = HashMap::new();
+        let mut smaller: HashMap<String, Vec<Rect>> = HashMap::new();
         let mut translucent = HashSet::new();
         for ((name, w, h, data), (px, py)) in images.iter().zip(placements) {
             if data
@@ -2163,12 +2161,16 @@ impl HudAtlas {
                 w: gw,
                 h: gh,
             };
-            // The scale-1 copy is kept apart from `sprites`: only the glyph that draws
-            // it looks it up, and nothing else may take it for a texture of its own.
-            match scale_one_names.get(name) {
-                Some(base) => at_scale_one.insert(base.clone(), rect),
-                None => sprites.insert(name.clone(), rect),
-            };
+            // The smaller copies are kept apart from `sprites`: only the glyph that draws
+            // them looks them up, and nothing else may take one for a texture of its own.
+            if let Some(base) = smaller_names.get(name) {
+                smaller.entry(base.clone()).or_default().push(rect);
+            } else {
+                sprites.insert(name.clone(), rect);
+            }
+        }
+        for copies in smaller.values_mut() {
+            copies.sort_by_key(|copy| copy.h);
         }
         // Every animated sprite animates: the packed strip is the raw first
         // frame, while the mcmeta's frame list may start anywhere, so each
@@ -2275,7 +2277,7 @@ impl HudAtlas {
             height,
             sprites,
             gui_sprites,
-            at_scale_one,
+            smaller,
             object_skins: HashMap::new(),
             object_skins_revision: Self::next_revision(),
             translucent,
@@ -7452,7 +7454,9 @@ texture=wide",
         let name = "horizon:gui/controller/xb_a";
         let size = (atlas.width, atlas.height);
         assert_eq!(atlas.sprites[name].texels(size), (32, 32));
-        let small = atlas.at_scale_one[name];
+        let [small] = atlas.smaller[name][..] else {
+            panic!("one copy, for scale 1");
+        };
         assert_eq!(small.texels(size), (16, 16));
         let (tw, th) = small.texels(size);
         let (x, y) = (

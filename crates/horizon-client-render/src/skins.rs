@@ -1201,28 +1201,58 @@ pub fn offline_cape() -> Option<&'static [u8]> {
     .as_deref()
 }
 
+static OFFLINE_SKIN: std::sync::OnceLock<Option<(Vec<u8>, bool)>> = std::sync::OnceLock::new();
+
+/// [`offline_skin`] from a launcher in this process: a PNG, and whether its arms are slim. Before
+/// anything asks for it.
+pub fn wear_offline(png: &[u8], slim: bool) {
+    match read_skin(png) {
+        Ok(skin) => drop(OFFLINE_SKIN.set(Some((skin, slim)))),
+        Err(e) => eprintln!("Horizon: no offline skin: {e}"),
+    }
+}
+
+/// A skin's PNG as 64x64 RGBA (`process_legacy_skin`).
+pub fn read_skin(png: &[u8]) -> Result<Vec<u8>, String> {
+    let (w, h, rgba) = decode_checked(png, true)?;
+    process_legacy_skin(w, h, &rgba).ok_or("not a 64x64 or 64x32 skin".into())
+}
+
+/// The skin the player called `name` wears now: their name, its PNG, and whether its arms are
+/// slim. `None` without such a player, a skin of theirs or an answer. Blocks on the network.
+pub fn fetch_worn(name: &str) -> Option<(String, Vec<u8>, bool)> {
+    if !valid_player_name(name) {
+        return None;
+    }
+    let doc = crate::auth::discovery().ok()?;
+    let profile = resolve_profile(&NameOrId::Name(name.to_owned()), &doc)?;
+    let (value, _) = profile.textures(&[])?;
+    let textures = unpack(&value, Signature::Unsigned, texture_uris());
+    let png = http_get(&textures.skin?)?;
+    read_skin(&png).ok()?;
+    Some((profile.name, png, textures.slim))
+}
+
 /// The skin the launcher gives an offline name (`HORIZON_OFFLINE_SKIN`, a
 /// PNG's path, and `HORIZON_OFFLINE_SKIN_MODEL`, `classic` or `slim`;
 /// launcher/src/skins.rs): its 64x64 RGBA as `process_legacy_skin` lays it
 /// out, and whether it is slim. Read once.
 pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
-    static SKIN: std::sync::OnceLock<Option<(Vec<u8>, bool)>> = std::sync::OnceLock::new();
-    SKIN.get_or_init(|| {
-        let path = std::env::var_os("HORIZON_OFFLINE_SKIN").filter(|p| !p.is_empty())?;
-        let model = std::env::var("HORIZON_OFFLINE_SKIN_MODEL").unwrap_or_default();
-        read_offline_skin(std::path::Path::new(&path), &model)
-            .inspect_err(|e| eprintln!("Horizon: no offline skin ({}): {e}", path.display()))
-            .ok()
-    })
-    .as_ref()
+    OFFLINE_SKIN
+        .get_or_init(|| {
+            let path = std::env::var_os("HORIZON_OFFLINE_SKIN").filter(|p| !p.is_empty())?;
+            let model = std::env::var("HORIZON_OFFLINE_SKIN_MODEL").unwrap_or_default();
+            read_offline_skin(std::path::Path::new(&path), &model)
+                .inspect_err(|e| eprintln!("Horizon: no offline skin ({}): {e}", path.display()))
+                .ok()
+        })
+        .as_ref()
 }
 /// Atlas location shared by the launcher's offline player and GUI previews.
 pub const OFFLINE_SKIN_LOCATION: &str = "horizon/offline_skin";
 fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, bool), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let (w, h, rgba) = decode_checked(&bytes, true)?;
-    let skin = process_legacy_skin(w, h, &rgba).ok_or("not a 64x64 or 64x32 skin")?;
-    Ok((skin, model == "slim"))
+    Ok((read_skin(&bytes)?, model == "slim"))
 }
 
 /// The signed-in account's own profile properties (`Minecraft.profileFuture`:

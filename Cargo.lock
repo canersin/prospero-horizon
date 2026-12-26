@@ -2481,6 +2481,7 @@ dependencies = [
  "horizon-perf-format",
  "horizon-pregen-runner",
  "horizon-protocol",
+ "horizon-ps5-pad",
  "horizon-server-files",
  "horizon-shader-api",
  "horizon-shaders",
@@ -2679,6 +2680,7 @@ dependencies = [
  "horizon-perf-format",
  "horizon-polytone",
  "horizon-protocol",
+ "horizon-ps5-audio",
  "horizon-pvp-hud",
  "horizon-shader-api",
  "horizon-shaders",
@@ -3438,6 +3440,25 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "socket2 0.5.10",
+]
+
+[[package]]
+name = "horizon-ps5-audio"
+version = "0.1.0"
+
+[[package]]
+name = "horizon-ps5-pad"
+version = "0.1.0"
+
+[[package]]
+name = "horizon-ps5-title"
+version = "0.1.0"
+dependencies = [
+ "horizon-addresses",
+ "horizon-game",
+ "horizon-platform",
+ "horizon-release-sign",
+ "ureq",
 ]
 
 [[package]]
@@ -8650,8 +8671,6 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
 dependencies = [
  "ahash",
  "android-activity",
@@ -8666,6 +8685,7 @@ dependencies = [
  "core-graphics",
  "cursor-icon",
  "dpi",
+ "horizon-ps5-pad",
  "js-sys",
  "libc",
  "memmap2",

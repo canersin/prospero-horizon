@@ -8,9 +8,9 @@ use crate::gamepad::{Button, GlyphOf, GlyphStyle, MenuJob, PadSettings};
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use crate::pad_cursor;
 
-/// Prepare fixed-size copies of static controller images for GUI scale 1.
+/// Prepare copies of static controller images for the whole GUI scales that show them smaller.
 /// Names are tracked explicitly so a pack's own `@1x` sprite is never consumed.
-pub(crate) fn scale_one_images(
+pub(crate) fn smaller_images(
     images: &[(String, u32, u32, Vec<u8>)],
     animated: &[String],
 ) -> (
@@ -29,27 +29,34 @@ pub(crate) fn scale_one_images(
         {
             continue;
         }
-        let tall = DRAWN_HEIGHT as u32;
-        let wide =
-            ((u64::from(*w) * u64::from(tall) + u64::from(*h) / 2) / u64::from(*h)).max(1) as u32;
-        let mut copy_name = format!("{name}@1x");
-        while images.iter().any(|image| image.0 == copy_name) || names.contains_key(&copy_name) {
-            copy_name.push_str("@1x");
+        // No display shows a GUI scale past this, and a pack's huge art needs no more copies.
+        const SCALES: u32 = 12;
+        for scale in (1..=SCALES).take_while(|scale| scale * (DRAWN_HEIGHT as u32) < *h) {
+            let tall = scale * DRAWN_HEIGHT as u32;
+            let wide = ((u64::from(*w) * u64::from(tall) + u64::from(*h) / 2) / u64::from(*h))
+                .max(1) as u32;
+            let suffix = format!("@{scale}x");
+            let mut copy_name = format!("{name}{suffix}");
+            while images.iter().any(|image| image.0 == copy_name) || names.contains_key(&copy_name)
+            {
+                copy_name.push_str(&suffix);
+            }
+            copies.push((
+                copy_name.clone(),
+                wide,
+                tall,
+                crate::hud::resample_rgba(data, *w, *h, wide, tall),
+            ));
+            names.insert(copy_name, name.clone());
         }
-        copies.push((
-            copy_name.clone(),
-            wide,
-            tall,
-            crate::hud::resample_rgba(data, *w, *h, wide, tall),
-        ));
-        names.insert(copy_name, name.clone());
     }
     (copies, names)
 }
 
 /// The art's height as drawn, in GUI pixels. Its texture is twice that, so it maps pixel for pixel
-/// at GUI scale 2 and to whole pixels at 4; at scale 1 the atlas packs a copy already filtered to
-/// the size it shows there (`HudAtlas::at_scale_one`), which [`draw_tinted`] prefers.
+/// at GUI scale 2 and to whole pixels at 4 (nine times on a PlayStation 5, `sharp`); for smaller
+/// scales the atlas packs copies already filtered to the size they show there
+/// (`HudAtlas::smaller`), which [`draw_tinted`] prefers.
 const DRAWN_HEIGHT: f32 = 16.0;
 /// The clear edge the art has all round.
 const MARGIN: f32 = 2.0;
@@ -152,6 +159,36 @@ static ART: &[Art] = art![
     Steam DPadRight "st_right",
 ];
 
+/// The same picture for a display that is always 4K (`tools/ps5/pad_art.py`).
+#[cfg(not(target_vendor = "ps5"))]
+fn sharp(_: &str) -> Option<&'static [u8]> {
+    None
+}
+#[cfg(target_vendor = "ps5")]
+fn sharp(sprite: &str) -> Option<&'static [u8]> {
+    macro_rules! pictures {
+        ($($file:literal)*) => {
+            &[$((
+                $file,
+                include_bytes!(concat!(
+                    "../../horizon-client/assets/horizon/controller-4k/",
+                    $file,
+                    ".png"
+                )),
+            ),)*]
+        };
+    }
+    static PICTURES: &[(&str, &[u8])] = pictures!(
+        "xb_a" "xb_b" "xb_x" "xb_y" "xb_lb" "xb_rb" "xb_lt" "xb_rt" "xb_view" "xb_menu"
+        "xb_l3" "xb_r3" "xb_up" "xb_down" "xb_left" "xb_right"
+        "psx_cross" "psx_circle" "psx_square" "psx_triangle" "psx_l1" "psx_r1" "psx_l2" "psx_r2"
+        "psx_create" "psx_options" "psx_l3" "psx_r3" "psx_up" "psx_down" "psx_left" "psx_right"
+    );
+    let file = sprite.rsplit('/').next()?;
+    let picture = PICTURES.iter().find(|(name, _)| *name == file);
+    picture.map(|(_, png)| *png)
+}
+
 /// Which glyph shows an action, and where its picture comes from: the provider the engine's
 /// widgets, `hud_kit` hints, the settings shell and the on-screen keyboard ask, through
 /// [`Glyph::of`] and [`Glyph::menu`] and the drawing below (spec #14205, the glyph provider).
@@ -242,7 +279,7 @@ impl GlyphProvider for HorizonGlyphs {
     }
     fn images(&self) -> Vec<(String, u32, u32, Vec<u8>)> {
         ART.iter()
-            .map(|art| (art.sprite, art.png))
+            .map(|art| (art.sprite, sharp(art.sprite).unwrap_or(art.png)))
             .map(|(name, png)| {
                 let (w, h, pixels) = decode(png).expect("Horizon's controller art is PNG");
                 (name.to_owned(), w, h, pixels)
@@ -498,24 +535,49 @@ pub fn draw_tinted(
     let [left, top, wide, tall] = rect;
     if let Some(name) = art(atlas, glyph) {
         let (x, y) = (left - MARGIN, top - MARGIN);
-        let (w, h) = (wide + 2.0 * MARGIN, tall + 2.0 * MARGIN);
-        // The art's texture is twice the size it shows: sampling it nearest is exact at GUI
-        // scale 2, but halved at 1 it drops the thin strokes of a pack's art, so the copy
-        // the atlas filtered to this size draws the glyph where there is one.
-        let small = atlas.sprites.get(name).copied().and_then(|full| {
-            let (_, texels) = full.texels((atlas.width, atlas.height));
-            if h * batch.scale <= DRAWN_HEIGHT && h * batch.scale < texels as f32 {
-                atlas.at_scale_one.get(name).copied()
-            } else {
-                None
-            }
-        });
-        match small {
-            Some(small) => batch.rect_uv(x, y, w, h, small, tint),
-            None => batch.sprite_scaled(atlas, name, x, y, w, h, tint),
-        }
+        let size = [wide + 2.0 * MARGIN, tall + 2.0 * MARGIN];
+        draw_art(batch, atlas, name, [x, y], size, tint);
     } else {
         draw_key_label(batch, atlas, &glyph.text(), rect, glyph.color(), tint);
+    }
+}
+
+/// Draws the glyph's art about `height` physical pixels tall, its clear edge included, centred on
+/// `middle`, for a page with sizes of its own. Its width; none when it has no art. GUI pixels.
+pub fn draw_centred(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    glyph: Glyph,
+    [x, middle]: [f32; 2],
+    height: f32,
+) -> Option<f32> {
+    let name = art(atlas, glyph)?;
+    let (w, h) = atlas.sprites[name].texels((atlas.width, atlas.height));
+    // A whole multiple, so that one of the filtered copies is this size.
+    let height = (height / DRAWN_HEIGHT).round().max(1.0) * DRAWN_HEIGHT / batch.scale;
+    let width = height * w as f32 / h as f32;
+    let whole = |v: f32| (v * batch.scale).round() / batch.scale;
+    let at = [whole(x), whole(middle - height / 2.0)];
+    draw_art(batch, atlas, name, at, [width, height], u32::MAX);
+    Some(width)
+}
+
+fn draw_art(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    name: &str,
+    [x, y]: [f32; 2],
+    [w, h]: [f32; 2],
+    tint: u32,
+) {
+    // Sampled nearest, art larger than it shows loses its thin strokes: the copy the
+    // atlas filtered to this size draws the glyph where there is one.
+    let shown = (h * batch.scale).round() as u32;
+    let copies = atlas.smaller.get(name).into_iter().flatten().copied();
+    let small = copies.into_iter().find(|copy| copy.h as u32 >= shown);
+    match small {
+        Some(small) => batch.rect_uv(x, y, w, h, small, tint),
+        None => batch.sprite_scaled(atlas, name, x, y, w, h, tint),
     }
 }
 
@@ -600,7 +662,7 @@ mod tests {
             image(animated),
             image(cursor),
         ];
-        let (_, names) = super::scale_one_images(&images, &[animated.to_owned()]);
+        let (_, names) = super::smaller_images(&images, &[animated.to_owned()]);
         assert!(!names.contains_key(&existing));
         assert!(
             names
@@ -609,6 +671,16 @@ mod tests {
         );
         assert!(!names.values().any(|base| base == animated));
         assert!(!names.values().any(|base| base == cursor));
+    }
+
+    /// Art made for a 4K display shows at every smaller GUI scale too, whole and filtered.
+    #[test]
+    fn larger_art_has_a_copy_for_each_scale_below_its_own() {
+        let name = "horizon:gui/controller/example";
+        let art = vec![(name.to_owned(), 72, 48, vec![255; 72 * 48 * 4])];
+        let (copies, _) = super::smaller_images(&art, &[]);
+        let sizes: Vec<_> = copies.iter().map(|(_, w, h, _)| (*w, *h)).collect();
+        assert_eq!(sizes, [(24, 16), (48, 32)]);
     }
 
     #[test]
@@ -870,7 +942,7 @@ mod tests {
             w: 16,
             h: 16,
         };
-        atlas.at_scale_one.insert(name.to_owned(), small);
+        atlas.smaller.insert(name.to_owned(), vec![small]);
         let mut one = HudBatch::new(
             [320, 240],
             GuiScale {

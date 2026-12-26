@@ -316,6 +316,10 @@ impl WorldEntry {
     fn should_backup(&self) -> bool {
         self.file_fixing || self.downgrade
     }
+    /// Whether playing it asks nothing first: no recovery, backup or warning.
+    pub fn opens_at_once(&self) -> bool {
+        self.can_edit() && !self.should_backup() && !self.experimental
+    }
     /// `CorruptedLevelSummary`: named after its folder, nothing else known.
     fn corrupted(folder: String, modified: std::time::SystemTime) -> Self {
         Self {

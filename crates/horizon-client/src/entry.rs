@@ -27,7 +27,12 @@ pub fn prepare() -> Startup {
     game::exit_if_supervisor_is_gone();
     let result: crate::Result<_> = (|| {
         let mut command = std::process::Command::new(std::env::current_exe()?);
-        command.args(std::env::args_os().skip(1));
+        let given: Vec<_> = std::env::args_os().skip(1).collect();
+        // The console starts nothing but the game: the player chooses a profile here.
+        #[cfg(target_vendor = "ps5")]
+        command.args(&given).args(game::launcher_arguments(&given));
+        #[cfg(not(target_vendor = "ps5"))]
+        command.args(given);
         let launch = LaunchArguments::for_command(&command)?;
         let options = game::Options::validate(launch.clone())?;
         Ok((launch, options))
@@ -116,6 +121,7 @@ pub fn start<G>(
     runtime_environment::capture(&launch);
     horizon_threads::configure_allocator();
     // The controller glyphs' provider: Horizon's own, until a platform crate registers its own.
+    #[cfg(not(target_vendor = "ps5"))] // The launcher, which shows them first, did.
     horizon_client::pad_glyph::install();
     // Splitscreen's app, until its crate registers it (spec #14206).
     game::split::register();

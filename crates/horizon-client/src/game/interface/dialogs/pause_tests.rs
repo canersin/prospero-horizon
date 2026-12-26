@@ -21,6 +21,7 @@ fn state(pause: bool) -> DialogState {
             dragging: None,
             selecting: None,
             layout: LayoutCache::default(),
+            own: false,
         }),
         waiting: None,
         warning: false,

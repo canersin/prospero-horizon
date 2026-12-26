@@ -62,8 +62,48 @@ pub fn run_main<R>(body: impl FnOnce() -> R) -> R {
             });
         }
     }
-    prepare_main();
-    body()
+    // A PlayStation 5 title starts on 2 MiB that nothing can enlarge, and no system call there
+    // needs the main thread, so `body` runs on a thread of its own.
+    #[cfg(target_vendor = "ps5")]
+    return on_guest_thread(body);
+    #[cfg(not(target_vendor = "ps5"))]
+    {
+        prepare_main();
+        body()
+    }
+}
+
+/// Runs `body` on a new guest-sized thread while this one waits for it.
+#[cfg(target_vendor = "ps5")]
+fn on_guest_thread<R>(body: impl FnOnce() -> R) -> R {
+    struct Handed<T>(T);
+    // SAFETY: the value changes hands only at the thread's start and at its join, and its first
+    // owner waits in between, so two threads never use it at once.
+    unsafe impl<T> Send for Handed<T> {}
+    impl<T> Handed<T> {
+        /// Takes the whole wrapper, so a closure captures it and not its field.
+        fn take(self) -> T {
+            self.0
+        }
+    }
+
+    let body = Handed(body);
+    let result = std::thread::scope(|scope| {
+        let thread = builder()
+            .name("main".to_owned())
+            .spawn_scoped(scope, move || Handed(body.take()()));
+        match thread {
+            Ok(thread) => thread.join(),
+            Err(error) => {
+                eprintln!("GuestStackUnavailable: cannot start the game's thread: {error}");
+                std::process::exit(1);
+            }
+        }
+    });
+    match result {
+        Ok(result) => result.take(),
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
 }
 
 thread_local! {
@@ -312,7 +352,12 @@ const REQUIRED: usize = GUEST_STACK_BYTES + HOST_HEADROOM;
 
 /// A refusal naming what was measured. Leaked once per refusing thread: `check_current` keeps it
 /// for the thread's life.
-#[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_vendor = "apple",
+    windows
+))]
 fn refuse(why: String) -> Result<(), &'static str> {
     Err(Box::leak(
         format!("GuestStackUnavailable: {why}").into_boxed_str(),
@@ -320,12 +365,17 @@ fn refuse(why: String) -> Result<(), &'static str> {
 }
 
 /// A refusal where nothing could be measured: the reason, and the requirement.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn unmeasured(why: &str) -> Result<(), &'static str> {
     refuse(format!("{why}; needs {} KiB", REQUIRED / 1024))
 }
 
-#[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_vendor = "apple",
+    windows
+))]
 fn too_small(size: usize, measured_by: &str) -> Result<(), &'static str> {
     refuse(format!(
         "the calling thread has {} KiB of stack, needs {} KiB ({measured_by})",
@@ -454,9 +504,45 @@ fn inspect_current() -> Result<(), &'static str> {
             return too_small(high - low, "GetCurrentThreadStackLimits");
         }
     }
-    #[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
+    // PlayStation 5 included, whose C library answers as FreeBSD's does.
+    #[cfg(target_os = "freebsd")]
+    {
+        let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
+        let mut size = 0;
+        // SAFETY: attr is initialized before it is read and destroyed once; pthread_self is live.
+        let read = unsafe {
+            if libc::pthread_attr_init(attr.as_mut_ptr()) != 0 {
+                return unmeasured(
+                    "cannot inspect the calling thread stack: pthread_attr_init failed",
+                );
+            }
+            let read = libc::pthread_attr_get_np(libc::pthread_self(), attr.as_mut_ptr()) == 0
+                && libc::pthread_attr_getstacksize(attr.as_ptr(), &mut size) == 0;
+            libc::pthread_attr_destroy(attr.as_mut_ptr());
+            read
+        };
+        if !read {
+            return unmeasured(
+                "cannot inspect the calling thread stack: pthread_attr_get_np failed",
+            );
+        }
+        if size < REQUIRED {
+            return too_small(size, "pthread_attr_get_np");
+        }
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_vendor = "apple",
+        windows
+    )))]
     return Err("GuestStackUnavailable: stack inspection is unsupported on this platform");
-    #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_vendor = "apple",
+        windows
+    ))]
     Ok(())
 }
 

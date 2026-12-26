@@ -76,15 +76,25 @@ fn fetch_text(at: &str) -> Result<String, String> {
     Ok(text)
 }
 
-/// The version of content mod `p` this game installs: the newest for this
-/// Minecraft version that wasn't taken down and has no code.
+/// Whether [`install`] takes WebAssembly mods too: a PlayStation 5 has no other launcher that would.
+pub const TAKES_WASM: bool = cfg!(target_vendor = "ps5");
+
+/// Whether a package has code [`install`] doesn't take.
+fn has_code(manifest: &horizon_mod_package::Manifest) -> bool {
+    manifest.native.is_some() || (manifest.wasm.is_some() && !TAKES_WASM)
+}
+
+/// The version of mod `p` this game installs: the newest for this Minecraft version that wasn't taken
+/// down and has no code it doesn't take.
 pub fn installable<'a>(index: &Index, p: &'a Project) -> Option<&'a Version> {
     if p.kind != Kind::Mod {
         return None;
     }
-    index
-        .installable(p, GAME)
-        .filter(|v| v.capabilities.known() == [horizon_mod_package::Capability::Registries])
+    // A WebAssembly mod may declare no more than a content mod does.
+    index.installable(p, GAME).filter(|v| {
+        let runs = v.wasm.is_none() || (TAKES_WASM && v.wasm_incompatible().is_none());
+        runs && v.capabilities.known() == [horizon_mod_package::Capability::Registries]
+    })
 }
 
 /// The registry's projects the browser offers, most downloaded first: content
@@ -118,6 +128,9 @@ pub fn listings(index: &Index, home: &Path) -> Vec<Listing> {
     out.sort_by(|a, b| b.downloads.cmp(&a.downloads).then(a.name.cmp(&b.name)));
     out
 }
+
+/// Why [`install`] refuses a mod with code, which the index doesn't always know of.
+pub const HAS_CODE: &str = "code mods are installed and updated in the launcher";
 
 /// What [`install`] did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,12 +200,12 @@ pub fn install(
             .join(format!("{id}.hmod"))
             .exists()
     {
-        return Err("code mods are installed and updated in the launcher".into());
+        return Err(HAS_CODE.into());
     }
     if target.exists() && old_file.as_deref() == Some(relative.as_str()) {
         let package = horizon_mod_package::Package::read(&target)?;
-        if package.manifest.native.is_some() || package.manifest.wasm.is_some() {
-            return Err("code mods are installed and updated in the launcher".into());
+        if has_code(&package.manifest) {
+            return Err(HAS_CODE.into());
         }
     }
     if let Some(i) = ours
@@ -224,8 +237,8 @@ pub fn install(
     let checked = || -> Result<_, String> {
         let trust = index::check_file(index, p, v, &download)?;
         let package = horizon_mod_package::Package::read(&download)?;
-        if package.manifest.native.is_some() || package.manifest.wasm.is_some() {
-            return Err("code mods are installed and updated in the launcher".into());
+        if has_code(&package.manifest) {
+            return Err(HAS_CODE.into());
         }
         Ok(trust)
     };
@@ -237,26 +250,161 @@ pub fn install(
     }
     fs::rename(&download, &target).map_err(|e| format!("{}: {e}", target.display()))?;
     let verified = trust == Trust::Verified;
-    list.record(serde_json::json!({
-        "source": "horizon",
-        "project": p.id,
-        "slug": p.id,
-        "title": p.name,
-        "kind": "mod",
-        "version": v.version,
-        "number": v.version,
-        "file": relative,
-        "checksum": format!("SHA-256:{}", v.file.sha256),
-        "page": format!("{SITE}/{}", p.id),
-        "dependency": false,
-        "verdict": if verified { "Verified" } else { "Unsigned" },
-    }));
+    list.record(entry(p, v, "mod", &relative, trust));
     list.save(home)?;
     Ok(Done {
         id: id.to_owned(),
         version: v.version.clone(),
         verified,
     })
+}
+
+/// The newest version of shader pack `p` this game can load.
+pub fn installable_shader<'a>(index: &Index, p: &'a Project) -> Option<&'a Version> {
+    let shader = matches!(p.kind, Kind::Shader | Kind::ShaderPack);
+    index.installable(p, GAME).filter(|_| shader)
+}
+
+/// The content mods `p` needs, first the ones the others need, and `p` itself: what [`install`] has to
+/// put in for it to run. None when one of them has code.
+pub fn with_needed<'a>(index: &'a Index, p: &'a Project) -> Option<Vec<&'a Project>> {
+    fn add<'a>(
+        index: &'a Index,
+        p: &'a Project,
+        path: &mut Vec<&'a str>,
+        all: &mut Vec<&'a Project>,
+    ) -> bool {
+        if all.iter().any(|known| known.id == p.id) || path.contains(&p.id.as_str()) {
+            return true;
+        }
+        let Some(version) = installable(index, p) else {
+            return false;
+        };
+        path.push(&p.id);
+        let found = version.requirements().iter().all(|needed| {
+            index
+                .project(&needed.id)
+                .is_some_and(|needed| add(index, needed, path, all))
+        });
+        path.pop();
+        all.push(p);
+        found
+    }
+    let mut all = Vec::new();
+    add(index, p, &mut Vec::new(), &mut all).then_some(all)
+}
+
+/// Installs shader pack `id` into `shaderpacks/` of the game folder `home`, checked and recorded as
+/// [`install`] does; its file name there.
+pub fn install_shader(
+    index: &Index,
+    home: &Path,
+    id: &str,
+    get: &dyn Fn(&str, u64) -> Result<Vec<u8>, String>,
+) -> Result<String, String> {
+    let p = index
+        .project(id)
+        .ok_or_else(|| format!("{id} isn't in Horizon's registry"))?;
+    let v = installable_shader(index, p)
+        .ok_or_else(|| format!("{} has no version this game can install", p.name))?;
+    let name = v.file.name.as_str();
+    let plain = !name.starts_with('.') && !name.contains(['/', '\\', ':']);
+    if name.is_empty() || !plain {
+        return Err(format!("{name} is not a file name"));
+    }
+    let _lock = horizon_mod_package::install_lock::lock_home(home)
+        .map_err(|e| format!("cannot lock mod browser in {}: {e}", home.display()))?;
+    let mut list = Installed::load(home)?;
+    let relative = format!("{}/{name}", crate::shader_pack_list::DIR);
+    let target = home.join(&relative);
+    let ours = list.position(id).map(|i| list.entries[i].clone());
+    let old_file = ours.as_ref().and_then(|e| e["file"].as_str());
+    let same = ours
+        .as_ref()
+        .is_some_and(|e| e["version"].as_str() == Some(&v.version));
+    if same && old_file == Some(&relative) && target.exists() {
+        return Ok(name.to_owned());
+    }
+    if let Some(other) = list.taken_by(&relative, id) {
+        return Err(format!("{relative} belongs to {other}: remove it first"));
+    }
+    // Never over a pack the player put there themselves.
+    if target.exists() && old_file != Some(&relative) {
+        return Err(format!("{relative} is already there: move it away first"));
+    }
+    let bytes = get(&v.file.url, v.file.size)?;
+    let staging = home.join(DOWNLOADS);
+    fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    // Its ending says what it is to the checks.
+    let download = staging.join(name);
+    fs::write(&download, &bytes).map_err(|e| format!("{}: {e}", download.display()))?;
+    let trust = index::check_file(index, p, v, &download).inspect_err(|_| {
+        let _ = fs::remove_file(&download);
+    })?;
+    if let Some(dir) = target.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    fs::rename(&download, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+    let replaced = old_file
+        .filter(|old| *old != relative)
+        .map(|old| home.join(old));
+    list.record(entry(p, v, "shader", &relative, trust));
+    list.save(home)?;
+    if let Some(replaced) = replaced {
+        let _ = fs::remove_file(replaced);
+    }
+    Ok(name.to_owned())
+}
+
+/// `mod-browser.json`'s entry for an installed project.
+fn entry(p: &Project, v: &Version, kind: &str, file: &str, trust: Trust) -> serde_json::Value {
+    serde_json::json!({
+        "source": "horizon",
+        "project": p.id,
+        "slug": p.id,
+        "title": p.name,
+        "kind": kind,
+        "version": v.version,
+        "number": v.version,
+        "file": file,
+        "checksum": format!("SHA-256:{}", v.file.sha256),
+        "page": format!("{SITE}/{}", p.id),
+        "dependency": false,
+        "verdict": if trust == Trust::Verified { "Verified" } else { "Unsigned" },
+    })
+}
+
+/// The file `id` of `source` (`horizon`, `modrinth`) was installed to in the game folder `home`, when it is
+/// still there.
+pub fn installed_file(home: &Path, source: &str, id: &str) -> Option<String> {
+    let list = Installed::load(home).ok()?;
+    let ours = |e: &&serde_json::Value| e["source"] == source && e["project"] == id;
+    let file = list.entries.iter().find(ours)?["file"].as_str()?;
+    home.join(file).exists().then(|| file.to_owned())
+}
+
+/// Records Modrinth's resource pack `id`, now `file` in the game folder `home`.
+pub fn record_pack(home: &Path, id: &str, title: &str, file: &str) -> Result<(), String> {
+    let _lock = horizon_mod_package::install_lock::lock_home(home)
+        .map_err(|e| format!("cannot lock mod browser in {}: {e}", home.display()))?;
+    let mut list = Installed::load(home)?;
+    let other = |e: &serde_json::Value| !(e["source"] == "modrinth" && e["project"] == id);
+    list.entries.retain(other);
+    list.entries.push(serde_json::json!({
+        "source": "modrinth",
+        "project": id,
+        "slug": id,
+        "title": title,
+        "kind": "resource-pack",
+        "version": "",
+        "number": "",
+        "file": file,
+        "checksum": "",
+        "page": format!("https://modrinth.com/resourcepack/{id}"),
+        "dependency": false,
+        "verdict": "",
+    }));
+    list.save(home)
 }
 
 /// Downloads `url` (at most `max` bytes): `https://` only, or a `file://` path

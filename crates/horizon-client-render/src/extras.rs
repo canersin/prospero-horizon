@@ -207,7 +207,7 @@ pub struct Extras {
     /// F3+R and F3+E start/stop a repro recording and write its bundle (off by
     /// default: a recording copies the world).
     pub repro_keys: bool,
-    /// Another controller can join P1's world (`splitscreen`, off by default).
+    /// Another controller can join P1's world (`splitscreen`, off by default but on a PlayStation 5).
     pub splitscreen: bool,
     /// Two players in one window: 0 auto (side by side when wider than tall), 1 side by side,
     /// 2 top and bottom (`splitscreenTwo`).
@@ -285,7 +285,8 @@ impl Default for Extras {
             no_ai: false,
             agent_control: false,
             repro_keys: false,
-            splitscreen: false,
+            // A console's second controller is a second player's.
+            splitscreen: cfg!(target_vendor = "ps5"),
             splitscreen_two: 0,
             splitscreen_three: 0,
             splitscreen_names: true,

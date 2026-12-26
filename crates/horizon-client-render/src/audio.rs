@@ -6,6 +6,10 @@
 //! and attenuated, multi-channel buffers (stereo music and records) played
 //! direct as OpenAL does.
 pub(crate) mod capture;
+// In place of the crate, which this console isn't among the platforms of.
+#[cfg(all(feature = "audio", target_vendor = "ps5"))]
+#[path = "audio/console.rs"]
+mod cpal;
 mod hrtf;
 mod streams;
 

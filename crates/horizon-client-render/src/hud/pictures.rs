@@ -14,6 +14,23 @@ pub struct Picture {
     pub(super) flags: TextureFlags,
 }
 
+impl Picture {
+    /// `pixels` are RGBA, `width` by `height` of them. Whoever draws it keeps it.
+    pub fn new(width: u32, height: u32, pixels: Vec<u8>, flags: TextureFlags) -> Arc<Self> {
+        assert_eq!(pixels.len(), width as usize * height as usize * 4);
+        Arc::new(Self {
+            id: next_picture_id(),
+            width,
+            height,
+            pixels,
+            flags,
+        })
+    }
+    pub fn size(&self) -> [u32; 2] {
+        [self.width, self.height]
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
     roots: Vec<crate::resource_source::ResourceSource>,
@@ -161,6 +178,31 @@ impl Cache {
 }
 
 impl HudBatch {
+    /// Draw the part `[u0, v0, u1, v1]` of a picture the caller keeps.
+    pub fn part_of(
+        &mut self,
+        picture: &Arc<Picture>,
+        [x, y, w, h]: [f32; 4],
+        [u0, v0, u1, v1]: [f32; 4],
+        tint: u32,
+    ) {
+        let start = self.vertices.len();
+        let (w0, h0) = (picture.width, picture.height);
+        let part = Rect {
+            u0,
+            v0,
+            u1,
+            v1,
+            w: w0,
+            h: h0,
+        };
+        self.rect_uv(x, y, w, h, part, tint);
+        self.blend_since(start, Blend::Picture(picture.id));
+        if !self.pictures.iter().any(|p| p.id == picture.id) {
+            self.pictures.push(picture.clone());
+        }
+    }
+
     /// Draw a full GUI picture at its exact place in the HUD's ordered runs.
     pub fn picture(
         &mut self,

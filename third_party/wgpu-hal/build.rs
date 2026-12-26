@@ -26,8 +26,11 @@ fn main() {
         // The shared DXGI presentation code (`auxil::dxgi`) is built for DX12 and for the
         // Windows Vulkan backend (which can present through a DXGI flip-model swapchain).
         dxgi: { any(dx12, all(vulkan, target_os = "windows")) },
+        // A PlayStation 5 title (FreeBSD-based): RADV is linked in and presents on the display.
+        ps5: { all(vulkan, target_vendor = "ps5") },
         drm: { all(
             feature = "drm",
+            not(target_vendor = "ps5"),
             any(target_os = "linux", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")
         ) },
         any_backend: { any(dx12, metal, vulkan, gles) },

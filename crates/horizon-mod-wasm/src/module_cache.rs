@@ -166,8 +166,9 @@ impl ModuleCache {
         engine: &Engine,
         bytes: &[u8],
     ) -> wasmtime::Result<(Module, Source)> {
+        // A title can't start its own compiler process: it compiles here, without a time limit.
         #[cfg(unix)]
-        let child = if cfg!(test) {
+        let child = if cfg!(any(test, target_vendor = "ps5")) {
             None
         } else {
             Some((
@@ -279,7 +280,7 @@ impl ModuleCache {
                 // excludes concurrent writers. This is the handle we checked. Cache
                 // writers publish new files by rename, preserving live mappings.
                 // Wasmtime checks format and engine compatibility.
-                match unsafe { Module::deserialize_open_file(engine, file) } {
+                match unsafe { open_module(engine, file) } {
                     Ok(module) => return Some(module),
                     Err(why) => self.warn_once(path, &why),
                 }
@@ -522,14 +523,14 @@ fn prepare_folder(root: &Path) -> io::Result<()> {
     };
     #[cfg(unix)]
     if created {
-        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let folder = OpenOptions::new()
             .read(true)
             .custom_flags(
                 (rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::NOFOLLOW).bits() as i32,
             )
             .open(root)?;
-        if folder.metadata()?.uid() != rustix::process::getuid().as_raw() {
+        if !own(&folder.metadata()?) {
             return Err(io::Error::other("new folder is not owned by this user"));
         }
         folder.set_permissions(fs::Permissions::from_mode(0o700))?;
@@ -564,11 +565,33 @@ fn trusted_entry(path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if metadata.nlink() != 1 {
+        // The console counts no links of a file, and a title can make none.
+        if !cfg!(target_vendor = "ps5") && metadata.nlink() != 1 {
             return Err(io::Error::other("entry has multiple hard links"));
         }
     }
     Ok(file)
+}
+
+/// # Safety
+/// As `Module::deserialize_open_file`: the file holds what `Module::serialize` wrote.
+unsafe fn open_module(engine: &Engine, file: std::fs::File) -> wasmtime::Result<Module> {
+    if crate::runtime::INTERPRETED {
+        // Interpreted code needs no mapping of its file.
+        let mut bytes = Vec::new();
+        io::Read::read_to_end(&mut &file, &mut bytes)?;
+        // SAFETY: the caller's.
+        return unsafe { Module::deserialize(engine, bytes) };
+    }
+    // SAFETY: the caller's.
+    unsafe { Module::deserialize_open_file(engine, file) }
+}
+
+/// A PlayStation 5 title has one user, and the console gives what it makes to another.
+#[cfg(unix)]
+fn own(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    metadata.uid() == rustix::process::getuid().as_raw() || cfg!(target_vendor = "ps5")
 }
 
 #[cfg(not(windows))]
@@ -576,7 +599,7 @@ fn check_permissions(metadata: &fs::Metadata) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if metadata.uid() != rustix::process::getuid().as_raw() || metadata.mode() & 0o022 != 0 {
+        if !own(metadata) || metadata.mode() & 0o022 != 0 {
             return Err(io::Error::other(
                 "not owned by this user or writable by group/others",
             ));

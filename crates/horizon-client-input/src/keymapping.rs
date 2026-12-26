@@ -407,6 +407,16 @@ impl ModKeys {
             *idle = false;
         }
     }
+    /// Presses a mapping by its id, whatever it is bound to, for a player without a keyboard: a click, and with
+    /// `hold` it stays down until `release_all`, as a screen opens.
+    pub fn press(&mut self, owner: &str, id: &str, hold: bool) {
+        if let Some(index) = self.index(owner, id) {
+            let state = &mut self.keys[index].state;
+            state.key(KeyAction::Press, false, false);
+            state.set_down(hold, false);
+            self.idle = false;
+        }
+    }
     fn index(&self, owner: &str, id: &str) -> Option<usize> {
         self.by_id.get(owner)?.get(id).copied()
     }
@@ -705,5 +715,22 @@ mod tests {
         assert_eq!(key.pending_clicks(), i32::MAX);
         assert!(key.consume_click());
         assert_eq!(key.pending_clicks(), i32::MAX - 1);
+    }
+
+    #[test]
+    fn a_mapping_pressed_by_its_id_clicks_and_stays_down_only_when_held() {
+        let mut keys = ModKeys::default();
+        keys.bind([binding(
+            "zoom",
+            "key.keyboard.unknown",
+            0,
+            MappingContext::InGame,
+        )]);
+        keys.press("m", "zoom", false);
+        assert!(!keys.is_down("m", "zoom", 0, false) && keys.consume_click("m", "zoom"));
+        keys.press("m", "zoom", true);
+        assert!(keys.is_down("m", "zoom", 0, false));
+        keys.release_all();
+        assert!(!keys.is_down("m", "zoom", 0, false));
     }
 }

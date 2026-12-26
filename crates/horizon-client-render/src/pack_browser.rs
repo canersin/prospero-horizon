@@ -476,41 +476,58 @@ fn resolve_version_file(
 
 /// Fetches the version list, then the pack, and writes it into `dir`.
 fn download_pack(project: &str, game_version: &str, dir: &Path) -> Message {
-    let (url, name, sha1) = match resolve_version_file(project, game_version, get_text) {
-        Ok(found) => found,
-        Err(reason) => return Message::Failed(reason),
-    };
-    let body = match get_bytes(&url, MAX_PACK_BYTES) {
-        Ok(body) => body,
-        Err(reason) => return Message::Failed(reason),
-    };
+    install(project, game_version, dir, &get_bytes)
+        .map_or_else(Message::Failed, Message::Downloaded)
+}
+
+/// The packs `query` finds; `get` asks for an address, at most so many bytes of it.
+pub fn find(query: &str, get: &Get<'_>) -> Result<Vec<Hit>, String> {
+    parse_search(&text(get, &search_url(query, &Default::default()))?)
+}
+
+/// A transfer: the body at an address, refused past so many bytes.
+pub type Get<'a> = dyn Fn(&str, usize) -> Result<Vec<u8>, String> + 'a;
+
+/// More than any of Modrinth's lists has.
+const MAX_LIST_BYTES: usize = 16 * 1024 * 1024;
+
+fn text(get: &Get<'_>, url: &str) -> Result<String, String> {
+    String::from_utf8(get(url, MAX_LIST_BYTES)?).map_err(|e| e.to_string())
+}
+
+/// Puts the pack of `project` for `game_version` in `dir`: its file name there.
+pub fn install(
+    project: &str,
+    game_version: &str,
+    dir: &Path,
+    get: &Get<'_>,
+) -> Result<String, String> {
+    let (url, name, sha1) = resolve_version_file(project, game_version, |url| text(get, url))?;
+    https_only(&url)?;
+    let body = get(&url, MAX_PACK_BYTES)?;
     if let Some(expected) = &sha1 {
         let found = sha1_hex(&body);
         if !found.eq_ignore_ascii_case(expected) {
-            return Message::Failed(format!(
+            return Err(format!(
                 "the download did not match its checksum ({found} for {expected})"
             ));
         }
     }
     let name = safe_file_name(&name);
-    if let Err(e) = std::fs::create_dir_all(dir) {
-        return Message::Failed(e.to_string());
-    }
-    let Some(path) = free_path(dir, &name) else {
-        return Message::Failed(format!("{name}: every numbered name is taken"));
-    };
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path =
+        free_path(dir, &name).ok_or_else(|| format!("{name}: every numbered name is taken"))?;
     // Written beside the pack and renamed, so a pack list never sees a
     // half-written zip.
     let partial = path.with_extension("partial");
     match std::fs::write(&partial, &body).and_then(|()| std::fs::rename(&partial, &path)) {
-        Ok(()) => Message::Downloaded(
-            path.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or(name),
-        ),
+        Ok(()) => Ok(path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or(name)),
         Err(e) => {
             let _ = std::fs::remove_file(&partial);
-            Message::Failed(e.to_string())
+            Err(e.to_string())
         }
     }
 }

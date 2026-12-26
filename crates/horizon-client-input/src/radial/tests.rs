@@ -575,6 +575,22 @@ fn the_default_pages_hold_only_actions_without_a_button_on_the_straight_directio
 }
 
 #[test]
+fn the_debug_page_reads_back_from_its_name_and_runs_f3s_keys() {
+    let read = Pages::parse([("radial_0_preset", "debug")].into_iter()).unwrap();
+    assert_eq!(read.page(0).preset(), Some(Preset::Debug));
+    let slots = read.page(0).slots();
+    assert_eq!(slots[0].action(), Some(RadialAction::DebugOverlay));
+    for slot in &slots[1..] {
+        let action = slot.action().expect("a full page").action();
+        assert_eq!(
+            crate::gamepad::route(action),
+            Some(crate::gamepad::Route::DebugKey(action))
+        );
+    }
+    assert_eq!(Pages::parse(lines(&read.serialize())), Some(read));
+}
+
+#[test]
 fn every_action_reaches_the_game_and_has_one_id_in_its_namespace() {
     for action in RadialAction::ALL {
         assert!(

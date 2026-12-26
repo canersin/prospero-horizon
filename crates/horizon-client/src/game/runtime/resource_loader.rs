@@ -430,6 +430,7 @@ pub(super) fn run_loading(
         ui_at: None,
         title_drawn: false,
         menu,
+        pads: Default::default(),
         device_recoveries: 0,
         error: None,
     };

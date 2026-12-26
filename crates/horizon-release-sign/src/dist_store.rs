@@ -100,7 +100,9 @@ fn private(dir: &Path) -> Result<(), String> {
         let meta = fs::symlink_metadata(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         // SAFETY: geteuid has no preconditions and cannot fail.
         let me = unsafe { libc::geteuid() };
-        if !meta.is_dir() || meta.uid() != me || meta.permissions().mode() & 0o022 != 0 {
+        // A PlayStation 5 title has one user, and the console gives what it makes to another.
+        let own = meta.uid() == me || cfg!(target_vendor = "ps5");
+        if !meta.is_dir() || !own || meta.permissions().mode() & 0o022 != 0 {
             return Err(format!(
                 "{0} could be changed by another account, so Horizon's signed lists can't be kept \
                  there: make it a folder of your own that only you can write (`chmod 700 {0}`)",

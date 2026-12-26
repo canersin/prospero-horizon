@@ -17,3 +17,8 @@ RUSTC_BOOTSTRAP = "1"
 
 [build]
 rustflags = ["-Zthreads=8"]
+
+# A PlayStation 5 title (docs/ps5.md); build it with tools/ps5/cargo.py. The console's libc has
+# FreeBSD 11's structures, where the libc crate and std assume FreeBSD 12's.
+[target.x86_64-ps5-freebsd]
+rustflags = ["-Zthreads=8", "--cfg", 'libc_unstable_freebsd_version="11"']

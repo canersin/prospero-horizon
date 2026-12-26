@@ -1209,6 +1209,32 @@ impl Loading {
         self.menu.key_synthetic = was;
     }
 
+    /// A key a controller stands in for, pressed.
+    pub(super) fn menu_pad_key(&mut self, event_loop: &dyn EventLoopCtl, key: KeyCode) {
+        if self.menu.pending.is_some() || self.menu.win.is_some() {
+            if key == KeyCode::Escape && self.menu.pending.take().is_none() {
+                self.menu.win = None;
+            }
+        } else if !self.menu_key_focus(event_loop, key)
+            && let Some(gui) = &self.gui
+        {
+            if self.menu.options_open {
+                let events = self
+                    .menu
+                    .options
+                    .key(&mut self.settings, &gui.atlas, key, None);
+                self.menu_option_events(events);
+            } else {
+                let batch = HudBatch::new(self.menu_size(), self.settings.gui_scale_inputs());
+                let viewport = (batch.width, batch.height);
+                let action = self
+                    .menu
+                    .title_key_code(PhysicalKey::Code(key), None, None, viewport);
+                self.menu_action(event_loop, action);
+            }
+        }
+    }
+
     pub(super) fn menu_event(
         &mut self,
         event_loop: &dyn EventLoopCtl,
@@ -1965,6 +1991,7 @@ mod tests {
             ui_at: None,
             title_drawn: false,
             menu: StartupMenu::default(),
+            pads: Default::default(),
             device_recoveries: 0,
             error: None,
         }
@@ -2029,6 +2056,67 @@ mod tests {
             assert!(loading.menu.key_nudge.is_none());
             assert!(!loading.menu.key_slider_edit);
         }
+    }
+
+    #[test]
+    fn a_controller_moves_and_presses_on_the_title_while_resources_load() {
+        use horizon_client::gamepad::{Button, PadState};
+        struct Loop;
+        impl EventLoopCtl for Loop {
+            fn exit(&self) {}
+            fn set_control_flow(&self, _: winit::event_loop::ControlFlow) {}
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let (_, receiver) = std::sync::mpsc::channel();
+        let mut loading = loading(receiver);
+        loading.gui = Some(UiResources {
+            atlas: HudAtlas::boot(),
+            panorama: Arc::new(horizon_client::gfx::panorama::Faces::colour([0; 4])),
+            splashes: Arc::from(""),
+        });
+        loading.menu.title = Some(Title::new(scratch.path().join("saves"), scratch.path(), ""));
+        let mut frame = |loading: &mut Loading, button: Option<Button>| {
+            let mut batch = HudBatch::new(loading.menu_size(), loading.settings.gui_scale_inputs());
+            horizon_client::widgets::cover_frame();
+            loading.draw_menu(&mut batch);
+            loading.menu.frame_drawn((batch.width, batch.height));
+            let mut state = PadState::default();
+            if let Some(button) = button {
+                state.set(button, true);
+            }
+            loading.pads.feed = Some(state);
+            loading.poll_menu_pad(&Loop);
+        };
+        frame(&mut loading, None);
+        assert!(loading.menu.key_focus.is_none());
+        frame(&mut loading, Some(Button::DPadDown));
+        let first = loading
+            .menu
+            .key_focus
+            .expect("the first button has the focus");
+        // Held, it doesn't move on; pressed again, it does.
+        frame(&mut loading, Some(Button::DPadDown));
+        assert_eq!(loading.menu.key_focus.unwrap().rect, first.rect);
+        frame(&mut loading, None);
+        frame(&mut loading, Some(Button::DPadDown));
+        assert_ne!(loading.menu.key_focus.unwrap().rect, first.rect);
+        frame(&mut loading, Some(Button::DPadUp));
+        frame(&mut loading, Some(Button::South));
+        // The first button is Singleplayer: with no worlds it asks for a new one.
+        let mode =
+            |loading: &Loading| std::mem::discriminant(&loading.menu.title.as_ref().unwrap().mode);
+        assert_ne!(
+            mode(&loading),
+            std::mem::discriminant(&horizon_client::title::Mode::Main)
+        );
+        frame(&mut loading, None);
+        frame(&mut loading, Some(Button::East));
+        frame(&mut loading, None);
+        frame(&mut loading, Some(Button::East));
+        assert_eq!(
+            mode(&loading),
+            std::mem::discriminant(&horizon_client::title::Mode::Main)
+        );
     }
 
     #[test]

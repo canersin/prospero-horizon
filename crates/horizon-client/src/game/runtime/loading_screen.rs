@@ -84,6 +84,8 @@ pub(super) struct Loading {
     pub(super) ui_at: Option<Instant>,
     pub(super) title_drawn: bool,
     pub(super) menu: startup_menu::StartupMenu,
+    /// The controllers, which the game takes over.
+    pub(super) pads: super::pad::Pads,
     /// How often this start has rebuilt its renderer after a device loss (`recover_device`).
     pub(super) device_recoveries: u8,
     pub(super) error: Option<Box<dyn std::error::Error>>,
@@ -457,6 +459,10 @@ impl Loading {
             return;
         }
         self.poll_menu_realms(event_loop);
+        // Elsewhere the pads are read once the game starts.
+        if cfg!(target_vendor = "ps5") {
+            self.poll_menu_pad(event_loop);
+        }
         if self.title_drawn
             && self
                 .options
@@ -491,6 +497,12 @@ impl Loading {
         };
         let mut batch = HudBatch::new(size, self.settings.gui_scale_inputs());
         self.draw_menu(&mut batch);
+        #[cfg(target_vendor = "ps5")]
+        super::pointer_ps5::draw(
+            self.window.as_deref(),
+            &mut batch,
+            self.gui.as_ref().map_or(&self.boot, |gui| &gui.atlas),
+        );
         self.menu.frame_drawn((batch.width, batch.height));
         let mut frame = loading_frame(&batch);
         frame.yaw = self.panorama_rotation.update(
@@ -654,6 +666,7 @@ impl Loading {
         game.fullscreen = self.fullscreen;
         game.panorama_rotation = self.panorama_rotation;
         self.menu.handoff(&mut game);
+        game.pad = std::mem::take(&mut self.pads);
         if game.title.is_some() && game.options.benchmark.is_none() && !game.options.offscreen {
             super::graphics_tuning::ready_at_title(&self.vanilla_root, &game.settings);
         }

@@ -229,6 +229,10 @@ pub(crate) fn test_engine() -> Engine {
     Engine::new(without_threads(&mut wasmtime::Config::new())).unwrap()
 }
 
+/// Whether mods are interpreted (Wasmtime's Pulley) instead of compiled to the processor's own code: a PlayStation 5
+/// title may make no memory executable, and handles no faults of its own (docs/ps5.md).
+pub(crate) const INTERPRETED: bool = cfg!(target_vendor = "ps5");
+
 /// The settings of the engine mods run on, without its epoch ticker.
 pub(crate) fn engine_config() -> wasmtime::Config {
     let mut config = wasmtime::Config::new();
@@ -240,6 +244,16 @@ pub(crate) fn engine_config() -> wasmtime::Config {
     config.async_stack_size(
         horizon_guest_stack::GUEST_STACK_BYTES + horizon_guest_stack::HOST_HEADROOM,
     );
+    if INTERPRETED {
+        config.target("pulley64").expect("a target of Wasmtime's");
+        // Every bound is checked, and the memory is the allocator's: nothing is reserved or protected.
+        config
+            .signals_based_traps(false)
+            .memory_reservation(0)
+            .memory_guard_size(0)
+            .memory_reservation_for_growth(16 << 20)
+            .memory_init_cow(false);
+    }
     config
 }
 
@@ -504,7 +518,12 @@ thread_local! {
 pub(crate) static CALL_BUDGET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const WALL_BACKSTOP: std::time::Duration = std::time::Duration::from_secs(5);
 fn thread_cpu() -> Option<std::time::Duration> {
-    #[cfg(unix)]
+    // rustix panics when a clock is refused, and nobody has asked a PlayStation 5 for this one.
+    #[cfg(target_vendor = "ps5")]
+    {
+        None
+    }
+    #[cfg(all(unix, not(target_vendor = "ps5")))]
     {
         let ts = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
         Some(std::time::Duration::new(
@@ -1647,6 +1666,8 @@ impl WasmMod {
                     horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS
                 } else {
                     match CALL_BUDGET.load(Ordering::Relaxed) {
+                        // Wall time there, and slower code.
+                        0 if INTERPRETED => 1000,
                         0 => 100,
                         budget => budget,
                     }

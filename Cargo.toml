@@ -1,5 +1,5 @@
 [workspace]
-exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/libmimalloc-sys", "tools/fixtures/paper-trace-mod"]
+exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/winit", "third_party/naga", "third_party/libmimalloc-sys", "tools/fixtures/paper-trace-mod"]
 members = [
     "crates/horizon-guest-stack",
     "crates/horizon-mod-vocab",
@@ -29,6 +29,9 @@ members = [
     "crates/horizon-threads",
     "crates/horizon-hdr",
     "crates/horizon-gamecontroller",
+    "crates/horizon-ps5-audio",
+    "crates/horizon-ps5-pad",
+    "crates/horizon-ps5-title",
     "crates/horizon-world",
     "crates/horizon-chunk-store",
     "crates/horizon-client",
@@ -104,6 +107,10 @@ rust-version = "1.95"
 
 # Ports mirror vanilla's Java signatures, index loops and nested generic types
 # one to one so they can be checked against the decompiled sources.
+# The PlayStation 5 target's own vendor (tools/ps5/x86_64-ps5-freebsd.json).
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("ps5"))'] }
+
 [workspace.lints.clippy]
 too_many_arguments = "allow"
 type_complexity = "allow"
@@ -127,6 +134,8 @@ naga = { path = "third_party/naga" }
 # game died before main on CPUs without it (Core 2, #7264; THIRD_PARTY_NOTICES.md). Drop this and
 # the folder once a libmimalloc-sys release has microsoft/mimalloc#1291's fix.
 libmimalloc-sys = { path = "third_party/libmimalloc-sys" }
+# winit 0.30.13 with a PlayStation 5 backend (platform_impl/ps5; docs/ps5.md).
+winit = { path = "third_party/winit" }
 
 # Line tables keep file:line in backtraces; full debug info made every
 # example and test binary hundreds of megabytes and slow to link.

@@ -9,16 +9,21 @@ use std::{
 };
 
 const TYPE_SRV: u16 = 33;
+#[cfg(any(target_vendor = "ps5", test))]
+const TYPE_A: u16 = 1;
 /// JNDI's `com.sun.jndi.dns.timeout.initial`, per name server.
 pub(super) const SERVER_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// JNDI reads them from resolv.conf on Unix and from the network adapters on
 /// Windows, where it leaves out the scoped IPv6 ones.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_vendor = "ps5")))]
 pub(super) fn system_name_servers() -> Vec<SocketAddr> {
     std::fs::read_to_string("/etc/resolv.conf")
         .map_or_else(|_| Vec::new(), |conf| name_servers(&conf))
 }
+
+#[cfg(target_vendor = "ps5")]
+pub(super) use super::ps5::name_servers as system_name_servers;
 
 #[cfg(windows)]
 pub(super) fn system_name_servers() -> Vec<SocketAddr> {
@@ -50,7 +55,7 @@ fn scoped(ip: std::net::IpAddr) -> bool {
 }
 
 /// `nameserver` lines of resolv.conf, in order.
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_vendor = "ps5")), test))]
 fn name_servers(conf: &str) -> Vec<SocketAddr> {
     conf.lines()
         .filter_map(|line| line.strip_prefix("nameserver"))
@@ -60,31 +65,68 @@ fn name_servers(conf: &str) -> Vec<SocketAddr> {
         .collect()
 }
 
-enum Reply {
-    /// The server answered: the first SRV record, if any.
-    Answer(Option<(String, u16)>),
+enum Reply<T> {
+    /// The server answered: the records asked for, if any.
+    Answer(Vec<T>),
     Truncated,
     /// No reply, a server failure or a malformed reply: ask the next server.
     Unusable,
 }
+
+/// Reads a record's data, the bytes from the first place to the second.
+type ReadRecord<T> = fn(&[u8], usize, usize) -> Option<T>;
 
 pub(super) fn query_srv(
     name: &str,
     servers: &[SocketAddr],
     timeout: Duration,
 ) -> Option<(String, u16)> {
+    let records = query(name, TYPE_SRV, srv_record, servers, timeout)?;
+    records.into_iter().next()
+}
+
+/// The IPv4 addresses of `name`; none when no server gave an answer.
+#[cfg(target_vendor = "ps5")]
+pub(super) fn query_addresses(
+    name: &str,
+    servers: &[SocketAddr],
+    timeout: Duration,
+) -> Option<Vec<std::net::Ipv4Addr>> {
+    query(name, TYPE_A, address_record, servers, timeout)
+}
+
+fn srv_record(msg: &[u8], data: usize, _: usize) -> Option<(String, u16)> {
+    let port = u16::from_be_bytes([*msg.get(data + 4)?, *msg.get(data + 5)?]);
+    Some((read_name(msg, data + 6)?.0, port))
+}
+
+#[cfg(any(target_vendor = "ps5", test))]
+fn address_record(msg: &[u8], data: usize, end: usize) -> Option<std::net::Ipv4Addr> {
+    let address: [u8; 4] = msg.get(data..end)?.try_into().ok()?;
+    Some(address.into())
+}
+
+fn query<T>(
+    name: &str,
+    kind: u16,
+    read: ReadRecord<T>,
+    servers: &[SocketAddr],
+    timeout: Duration,
+) -> Option<Vec<T>> {
     let mut id = [0; 2];
     getrandom::fill(&mut id).ok()?;
     let id = u16::from_be_bytes(id);
-    let query = encode_query(id, name)?;
+    let query = encode_query(id, name, kind)?;
+    let parse = |reply: Vec<u8>| parse_answer(id, &reply, kind, read).unwrap_or(Reply::Unusable);
     for &server in servers {
-        let reply = match ask_udp(server, &query, timeout).map(|reply| parse_reply(id, &reply)) {
-            Some(Reply::Truncated) => ask_tcp(server, &query, timeout)
-                .map_or(Reply::Unusable, |reply| parse_reply(id, &reply)),
+        let reply = match ask_udp(server, &query, timeout).map(parse) {
+            Some(Reply::Truncated) => {
+                ask_tcp(server, &query, timeout).map_or(Reply::Unusable, parse)
+            }
             reply => reply.unwrap_or(Reply::Unusable),
         };
-        if let Reply::Answer(srv) = reply {
-            return srv;
+        if let Reply::Answer(records) = reply {
+            return Some(records);
         }
     }
     None
@@ -119,8 +161,8 @@ fn ask_tcp(server: SocketAddr, query: &[u8], timeout: Duration) -> Option<Vec<u8
     Some(buf)
 }
 
-/// A recursive SRV question (RFC 1035 §4.1) for an absolute name.
-fn encode_query(id: u16, name: &str) -> Option<Vec<u8>> {
+/// A recursive question (RFC 1035 §4.1) for an absolute name.
+fn encode_query(id: u16, name: &str, kind: u16) -> Option<Vec<u8>> {
     let mut msg = Vec::with_capacity(18 + name.len());
     msg.extend_from_slice(&id.to_be_bytes());
     msg.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]); // RD; one question
@@ -135,16 +177,12 @@ fn encode_query(id: u16, name: &str) -> Option<Vec<u8>> {
     if msg.len() - 12 > 255 {
         return None;
     }
-    msg.extend_from_slice(&TYPE_SRV.to_be_bytes());
+    msg.extend_from_slice(&kind.to_be_bytes());
     msg.extend_from_slice(&1u16.to_be_bytes()); // IN
     Some(msg)
 }
 
-fn parse_reply(id: u16, msg: &[u8]) -> Reply {
-    parse_answer(id, msg).unwrap_or(Reply::Unusable)
-}
-
-fn parse_answer(id: u16, msg: &[u8]) -> Option<Reply> {
+fn parse_answer<T>(id: u16, msg: &[u8], wanted: u16, read: ReadRecord<T>) -> Option<Reply<T>> {
     let u16_at = |at: usize| Some(u16::from_be_bytes([*msg.get(at)?, *msg.get(at + 1)?]));
     let flags = u16_at(2)?;
     if u16_at(0)? != id || flags & 0x8000 == 0 {
@@ -155,25 +193,25 @@ fn parse_answer(id: u16, msg: &[u8]) -> Option<Reply> {
     }
     match flags & 0xf {
         0 => {}
-        3 => return Some(Reply::Answer(None)), // NXDOMAIN
+        3 => return Some(Reply::Answer(Vec::new())), // NXDOMAIN
         _ => return None,
     }
     let mut at = 12;
     for _ in 0..u16_at(4)? {
         at = read_name(msg, at)?.1 + 4;
     }
+    let mut records = Vec::new();
     for _ in 0..u16_at(6)? {
         at = read_name(msg, at)?.1;
         let (kind, len) = (u16_at(at)?, u16_at(at + 8)? as usize);
         let data = at + 10;
         msg.get(data..data + len)?;
-        if kind == TYPE_SRV && len >= 7 {
-            let (target, _) = read_name(msg, data + 6)?;
-            return Some(Reply::Answer(Some((target, u16_at(data + 4)?))));
+        if kind == wanted {
+            records.push(read(msg, data, data + len)?);
         }
         at = data + len;
     }
-    Some(Reply::Answer(None))
+    Some(Reply::Answer(records))
 }
 
 /// The name at `at`, absolute (`a.b.`), and where the record continues.
@@ -243,27 +281,31 @@ mod tests {
         msg
     }
 
+    fn parse_reply(id: u16, msg: &[u8]) -> Reply<(String, u16)> {
+        parse_answer(id, msg, TYPE_SRV, srv_record).unwrap_or(Reply::Unusable)
+    }
+
     fn answer(msg: &[u8]) -> Option<Option<(String, u16)>> {
         match parse_reply(7, msg) {
-            Reply::Answer(srv) => Some(srv),
+            Reply::Answer(srv) => Some(srv.into_iter().next()),
             _ => None,
         }
     }
 
     #[test]
     fn query_is_a_recursive_srv_question() {
-        let query = encode_query(0x1234, NAME).unwrap();
+        let query = encode_query(0x1234, NAME, TYPE_SRV).unwrap();
         let mut expected = vec![0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
         expected.extend_from_slice(b"\x0a_minecraft\x04_tcp\x04play\x07example\x03org\x00");
         expected.extend_from_slice(&[0, 33, 0, 1]);
         assert_eq!(query, expected);
-        assert!(encode_query(1, "a..b.").is_none());
-        assert!(encode_query(1, &format!("{}.org.", "a".repeat(64))).is_none());
+        assert!(encode_query(1, "a..b.", TYPE_SRV).is_none());
+        assert!(encode_query(1, &format!("{}.org.", "a".repeat(64)), TYPE_SRV).is_none());
     }
 
     #[test]
     fn first_srv_record_of_the_answer_wins() {
-        let query = encode_query(7, NAME).unwrap();
+        let query = encode_query(7, NAME, TYPE_SRV).unwrap();
         let msg = reply(
             &query,
             0,
@@ -273,15 +315,32 @@ mod tests {
     }
 
     #[test]
+    fn an_address_question_reads_every_address_after_an_alias() {
+        // example.org as an alias of a.example.org with two addresses, as a server writes it.
+        let mut msg =
+            b"\0\x07\x81\x80\0\x01\0\x03\0\0\0\0\x07example\x03org\0\0\x01\0\x01".to_vec();
+        msg.extend_from_slice(b"\xc0\x0c\0\x05\0\x01\0\0\0\x3c\0\x04\x01a\xc0\x0c");
+        msg.extend_from_slice(b"\xc0\x29\0\x01\0\x01\0\0\0\x3c\0\x04\xc0\0\x02\x01");
+        msg.extend_from_slice(b"\xc0\x29\0\x01\0\x01\0\0\0\x3c\0\x04\xc0\0\x02\x02");
+        let Some(Reply::Answer(found)) = parse_answer(7, &msg, TYPE_A, address_record) else {
+            panic!("no answer");
+        };
+        assert_eq!(
+            found,
+            [[192, 0, 2, 1].into(), [192, 0, 2, 2].into()] as [std::net::Ipv4Addr; 2]
+        );
+    }
+
+    #[test]
     fn empty_answer_and_nxdomain_mean_no_redirect() {
-        let query = encode_query(7, NAME).unwrap();
+        let query = encode_query(7, NAME, TYPE_SRV).unwrap();
         assert_eq!(answer(&reply(&query, 0, &[])), Some(None));
         assert_eq!(answer(&reply(&query, 3, &[])), Some(None));
     }
 
     #[test]
     fn server_failures_and_bad_replies_ask_the_next_server() {
-        let query = encode_query(7, NAME).unwrap();
+        let query = encode_query(7, NAME, TYPE_SRV).unwrap();
         let good = reply(&query, 0, &[(25570, "a.example.org.")]);
         assert!(matches!(
             parse_reply(7, &reply(&query, 2, &[])),

@@ -40,6 +40,7 @@ pub mod tunnel;
 
 use registry::Registry;
 use std::cell::Cell;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -146,6 +147,14 @@ pub trait Hooks: Sync {
     /// may plan another attempt: the engine shows its countdown on the Disconnected screen, with
     /// Cancel, and connects again when it is due. Every hook hears the end; the first plan wins.
     fn ended(&self, _end: &Ended<'_>) -> Option<Reconnect> {
+        None
+    }
+
+    /// Brings the game folder `folder`'s copy of the mod registry's list (`mod-browser/v2`), which the
+    /// engine can read but not verify, up to date with the signed one, whose records are kept in
+    /// `records`. None from a crate that has no registry. It asks the network, so it is called on a
+    /// worker thread.
+    fn refresh_registry(&self, _records: &Path, _folder: &Path) -> Option<Result<(), String>> {
         None
     }
 
@@ -525,6 +534,13 @@ pub mod engine {
             }
         }
         plan
+    }
+
+    /// [`Hooks::refresh_registry`] of the first hook that has one.
+    pub fn refresh_registry(records: &Path, folder: &Path) -> Option<Result<(), String>> {
+        all()
+            .iter()
+            .find_map(|hooks| hooks.refresh_registry(records, folder))
     }
 
     /// [`Hooks::pregen_command`]: whether any hook says so.

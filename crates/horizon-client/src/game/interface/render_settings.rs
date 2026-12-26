@@ -178,6 +178,13 @@ impl Game<'_> {
         // Measured on the effective radius, not on the setting: a server's view distance can cap
         // it, and then lowering the setting changes nothing that is resident (#19332).
         let render_distance_changed = old_radius != self.streaming.radius;
+        if render_distance_changed {
+            log::info!(
+                "Horizon: render distance {}, from {old_radius} (option {})",
+                self.streaming.radius,
+                self.settings.render_distance
+            );
+        }
         // These settings change the mesh itself, so resident sections need rebuilding.
         let leaf_culling = self.effective_leaf_culling();
         let (s, st) = (&self.settings, &self.streaming);
