@@ -69,6 +69,7 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 - Singleplayer worlds, drawn by the console's GPU through Vulkan at 4K
 - Sound, on the television and on headphones plugged into the controller
 - DualSense, Xbox controllers on a USB cable, USB keyboards and mice
+- Local splitscreen: enter a world, then press a button on the second controller. Each player needs a console user of their own
 - A launcher for the controller, with player profiles, worlds and skins
 - Resource packs, shader packs and Horizon's WebAssembly mods, found and turned on in the launcher
 - Signing in with Microsoft
@@ -77,7 +78,6 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 
 ## What doesn't, yet
 
-- **Local splitscreen** is written and not confirmed on a console. Each player needs a console user of their own.
 - Native and Java mods, adaptive triggers, and Xbox controllers without a cable.
 
 ## Signing in with Microsoft

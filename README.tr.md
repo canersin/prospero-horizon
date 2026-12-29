@@ -73,6 +73,7 @@ hesabınıza giriş anahtarları durur.
 - Tek oyunculu dünyalar, konsolun ekran kartında Vulkan ile 4K
 - Ses: televizyonda ve kola takılan kulaklıkta
 - DualSense, USB kablosuyla Xbox kolu, USB klavye ve fare
+- Bölünmüş ekran: dünyaya girin, ikinci kolda bir tuşa basın. Her oyuncuya ayrı bir konsol kullanıcısı gerekir
 - Kolla kullanılan launcher: oyuncu profilleri, dünyalar ve skinler
 - Launcher'dan bulunup açılan kaynak paketleri, shader paketleri ve Horizon'un WebAssembly modları
 - Microsoft ile giriş
@@ -81,7 +82,6 @@ hesabınıza giriş anahtarları durur.
 
 ## Henüz çalışmayanlar
 
-- **Bölünmüş ekran** yazıldı, konsolda çalıştığı doğrulanmadı. Her oyuncuya ayrı bir konsol kullanıcısı gerekir.
 - Native ve Java modları, uyarlanabilir tetikler, kablosuz Xbox kolları.
 
 ## Microsoft ile giriş

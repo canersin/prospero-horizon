@@ -173,8 +173,7 @@ same descriptor, closed with the last of them.
 
 A player needs a controller of its own, so a console user of its own: turn the second controller on and sign in another
 user. Splitscreen is on from the start here: enter a world, press a button on the second controller, then its confirm
-button to join, and pick or create a profile, the launcher's own among them. Up to four DualSenses, or one Xbox controller on a cable among them. Not tried on a
-console yet.
+button to join, and pick or create a profile, the launcher's own among them. Up to four DualSenses, or one Xbox controller on a cable among them.
 
 ## Sound
 
