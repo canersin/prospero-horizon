@@ -6,6 +6,10 @@ Rust ile yazılmış açık kaynaklı Minecraft: Java Edition 26.4.1 istemcisi [
 homebrew çalıştıran PlayStation 5 konsolları için resmi olmayan ve ticari amaç gütmeyen portu. Doğrudan konsolda çalışır: Linux ya da
 Java gerekmez.
 
+![Prospero Horizon PlayStation 5'te, Hypixel'in SkyWars lobisinde](docs/media/ps5-hypixel.jpg)
+
+*PS5'te, Hypixel'in SkyWars lobisinde.* `v0.1.0-alpha.2` ile **Microsoft girişi ve çok oyunculu oyun çalışıyor**.
+
 > **Resmi bir Minecraft ürünü değildir. Mojang ya da Microsoft tarafından onaylanmamıştır, onlarla bağlantısı yoktur.** Sony
 > Interactive Entertainment ve Horizon projesiyle de bağlantısı yoktur. Bu portla ilgili sorunları Horizon'a değil,
 > [buraya](https://github.com/canersin/prospero-horizon/issues) yazın.
@@ -100,14 +104,22 @@ hesabınıza giriş anahtarları durur.
 - DualSense, USB kablosuyla Xbox kolu, USB klavye ve fare
 - Kolla kullanılan launcher: oyuncu profilleri, dünyalar ve skinler
 - Launcher'dan bulunup açılan kaynak paketleri, shader paketleri ve Horizon'un WebAssembly modları
+- Microsoft ile giriş
+- Online moddaki sunucularda çok oyunculu oyun; hypixel.net'te denendi. Bu resmi istemci değildir ve bir sunucu buna izin vermeyebilir:
+  sunucunun kurallarına uyun, sorumluluk size aittir
 
 ## Henüz çalışmayanlar
 
-- **Microsoft ile giriş.** Yazıldı ama önce Mojang'ın bu portun uygulamasını onaylaması gerekiyor. O zamana kadar son adımda reddedilir:
-  oyun çevrimdışı oynanır, online moddaki sunuculara girilemez.
-- **Offline moddaki sunuculara** adres yazılarak girilebilir, ama konsolda henüz deneyen olmadı.
 - **Bölünmüş ekran** yazıldı, konsolda çalıştığı doğrulanmadı. Her oyuncuya ayrı bir konsol kullanıcısı gerekir.
 - Native ve Java modları, uyarlanabilir tetikler, kablosuz Xbox kolları.
+
+## Microsoft ile giriş
+
+Launcher bir kod gösterir. Telefonda ya da bilgisayarda [microsoft.com/link](https://www.microsoft.com/link) adresini açın (QR kod da
+oraya götürür), kodu yazın ve Minecraft: Java Edition'a sahip hesapla giriş yapın. Şifreniz yalnızca Microsoft'un sitesine yazılır.
+
+Sayfa *"We're unable to complete your request … first party application"* derse `v0.1.0-alpha.1` sürümünün QR kodunu taratmışsınızdır.
+Adresi elle açın ya da yeni sürüme geçin.
 
 Kaynak kodu, derleme, lisanslar ve teşekkürler [İngilizce sayfada](README.md#source-and-building).
 

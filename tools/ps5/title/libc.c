@@ -360,8 +360,9 @@ int __wrap_rename(const char *from, const char *to)
     return checked(result, "rename", to, -1);
 }
 
-/* The console copies no event queue's or file's descriptor: fcntl answers EINVAL. Its copy is the same number
- * then, and it closes with the last of them. Copies share a file's place and locks anyway. */
+/* The console copies no event queue's, file's or socket's descriptor: fcntl answers EINVAL. Its copy is the same
+ * number then, and it closes with the last of them. Copies share a file's place and locks, and a socket's options,
+ * anyway. */
 #define COPIED 4096
 static atomic_int copies[COPIED];
 
@@ -394,7 +395,8 @@ int __wrap_fcntl(int file, int command, ...)
     struct stat status = {0};
     if (error == EINVAL && (command == F_DUPFD || command == F_DUPFD_CLOEXEC)
         && file < COPIED && (intptr_t)argument <= file
-        && (fstat(file, &status) != 0 || S_ISFIFO(status.st_mode) || S_ISREG(status.st_mode) || (status.st_mode & S_IFMT) == 0)) {
+        && (fstat(file, &status) != 0 || S_ISFIFO(status.st_mode) || S_ISREG(status.st_mode)
+            || S_ISSOCK(status.st_mode) || (status.st_mode & S_IFMT) == 0)) {
         atomic_fetch_add(&copies[file], 1);
         return file;
     }

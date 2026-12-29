@@ -4,7 +4,7 @@ Prospero Horizon is Horizon as a native PS5 title, for consoles that already run
 code is unchanged; only the layers under it know the console.
 
 **Status: playable, tested on one console** (system software 14.23). Worlds can be made, played and saved at 3840x2160 through
-RADV, with sound, a DualSense or an Xbox controller on a cable, a keyboard, a mouse, resource packs and shader packs. The log names
+RADV, with sound, multiplayer on online-mode servers, a DualSense or an Xbox controller on a cable, a keyboard, a mouse, resource packs and shader packs. The log names
 what the console refuses or lacks. Players' instructions are in the [README](../README.md); this page is for who builds it.
 
 ## Build it
@@ -120,14 +120,14 @@ keeps each link as a small file, `NAME.ps5-link`, under `.horizon-cache/mod-cont
 
 A profile can be a Microsoft account that owns Minecraft: Java Edition: *Sign in with Microsoft* on the last tab makes one
 of the account's name, and on a profile's own page gives the account to that profile, whose name and things in its worlds
-become the account's. The launcher shows a code to type on a phone, or to scan. Splitscreen's players can be the other
+become the account's. The launcher shows a code to type on a phone, and a QR code that opens the page. Splitscreen's players can be the other
 accounts. An account is what servers in online mode ask for; everything else works without one.
 
 - **This port has a Microsoft app of its own**, whose client ID, no secret, `tools/ps5/cargo.py` builds in. Horizon's is not for
   forks and ports ([forking.md](forking.md#microsoft-sign-in-in-a-fork)), and neither is this one's: another port registers its own
   as in [microsoft-account.md](microsoft-account.md), and builds with it in `HORIZON_MSA_CLIENT_ID`. An ID in
-  `/data/horizon/microsoft-client-id.txt` wins over the built-in one. Until Mojang approves the app, its sign-ins are refused at the
-  last step, and the launcher says so.
+  `/data/horizon/microsoft-client-id.txt` wins over the built-in one. Mojang has put this port's app on
+  the list its services let in; an app that isn't on it is refused at the last step, and the launcher says so.
 - **The tokens are plain files**, `/data/horizon/accounts/<uuid>.json`: a title has no keychain. Whoever can read the console's
   `/data`, over FTP or a file manager say, can use the account until its owner signs it out at microsoft.com. *Sign out of
   Microsoft* deletes the file.
@@ -144,6 +144,9 @@ name servers in the console's network settings (`sceNetCtlGetInfo`), then, when 
 
 It refuses every `ioctl` on a socket too, which is how Rust's `connect_timeout` makes one that doesn't wait: `net.c` does that with
 the console's own socket option, `SO_NBIO`. A connection the console itself refuses is in `title.log`.
+
+Nor does it copy a socket's descriptor, which a connection does to read and write at the same time: in `libc.c` the copy is the
+same descriptor, closed with the last of them.
 
 ## Splitscreen
 

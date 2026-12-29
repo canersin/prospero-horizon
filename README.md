@@ -5,6 +5,10 @@
 An unofficial, non-commercial port of [Horizon](https://github.com/horizon-rust/horizon), the open-source Minecraft: Java Edition
 26.4.1 client written in Rust, to PlayStation 5 consoles that run homebrew. It is a native title: no Linux and no Java on the console.
 
+![Prospero Horizon on a PlayStation 5, in Hypixel's SkyWars lobby](docs/media/ps5-hypixel.jpg)
+
+*On a PS5, in Hypixel's SkyWars lobby.* **Signing in with Microsoft and multiplayer work** since `v0.1.0-alpha.2`.
+
 > **Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.** Not associated with Sony
 > Interactive Entertainment or the Horizon project either. Please report problems with this port
 > [here](https://github.com/canersin/prospero-horizon/issues), not to Horizon.
@@ -98,12 +102,12 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 - DualSense, Xbox controllers on a USB cable, USB keyboards and mice
 - A launcher for the controller, with player profiles, worlds and skins
 - Resource packs, shader packs and Horizon's WebAssembly mods, found and turned on in the launcher
+- Signing in with Microsoft
+- Multiplayer on online-mode servers, tried on hypixel.net. This is not the official client, and a server may not allow it: play by
+  each server's rules, at your own risk
 
 ## What doesn't, yet
 
-- **Signing in with Microsoft.** It is written, but Mojang has to approve this port's app first. Until then the last step is refused, so
-  play is offline and servers in online mode can't be joined.
-- **Servers in offline mode** can be entered as an address; nobody has tried one on a console yet.
 - **Local splitscreen** is written and not confirmed on a console. Each player needs a console user of their own.
 - Native and Java mods, adaptive triggers, and Xbox controllers without a cable.
 
@@ -111,7 +115,11 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 
 The launcher uses Microsoft's
 [device code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code): it shows a code, and the player
-signs in on Microsoft's own website, on a phone or a computer.
+signs in on Microsoft's own website, on a phone or a computer: open [microsoft.com/link](https://www.microsoft.com/link), or scan the
+QR code to get there, and type the code.
+
+If the page says *"We're unable to complete your request … first party application"*, you scanned the QR code of `v0.1.0-alpha.1`. Open
+microsoft.com/link by hand instead, or update.
 
 - The app never sees or asks for a password. It is a public client and has no client secret.
 - It asks for `XboxLive.signin` and `offline_access` only.

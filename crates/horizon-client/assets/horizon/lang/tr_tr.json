@@ -1022,7 +1022,7 @@
   "horizon.console.account.sign_in": "Microsoft ile giriş yap",
   "horizon.console.account.sign_out": "Microsoft hesabından çık",
   "horizon.console.account.connecting": "Microsoft'a bağlanılıyor…",
-  "horizon.console.account.code": "Kodu telefonunla tara ya da herhangi bir cihazda %s adresini açıp kodu yaz.",
+  "horizon.console.account.code": "Telefonunla tara ya da herhangi bir cihazda %s adresini aç, sonra bu kodu yaz.",
   "horizon.console.account.waiting": "Giriş yapman bekleniyor…",
   "horizon.console.account.no_id": "Bu sürümün henüz kendi Microsoft uygulaması yok. İstemci kimliğini %s dosyasına koyup yeniden dene.",
   "horizon.console.account.unreachable": "Microsoft yanıt vermedi. Konsolun internet bağlantısını denetleyip yeniden dene.",

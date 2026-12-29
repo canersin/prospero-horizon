@@ -75,7 +75,7 @@
   "horizon.console.account.sign_in": "Sign in with Microsoft",
   "horizon.console.account.sign_out": "Sign out of Microsoft",
   "horizon.console.account.connecting": "Connecting to Microsoft…",
-  "horizon.console.account.code": "Scan the code with your phone, or open %s on any device and type it.",
+  "horizon.console.account.code": "Scan with your phone, or open %s on any device, then type this code.",
   "horizon.console.account.waiting": "Waiting for you to sign in…",
   "horizon.console.account.no_id": "This copy has no Microsoft app of its own yet. Put its client ID in %s, then try again.",
   "horizon.console.account.unreachable": "No answer from Microsoft. Check the console's internet connection, then try again.",

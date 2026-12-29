@@ -966,13 +966,12 @@ fn draw_offer(ui: &mut Ui, offer: &Offer, [x, y, width, _]: Area, spots: &mut Ve
     spots.push(([x, y, w, PILL], Spot::Press(MenuJob::Confirm.button())));
 }
 
-/// The code to type, beside the same one for a phone's camera.
+/// The code to type, beside the page's address for a phone's camera. The address goes without the code:
+/// Microsoft's page answers any `?otc=` with an error.
 fn draw_code(ui: &mut Ui, code: &Code, x: f32, y: f32) {
     let sizes = ui_theme::sizes();
     let mut left = x;
-    // Microsoft's page takes the code from its address.
-    let address = format!("{}?otc={}", code.address, code.user);
-    if let Some(modules) = qr::encode(&address) {
+    if let Some(modules) = qr::encode(&code.address) {
         let module = QR / (qr::SIZE + 8) as f32;
         ui.rounded(x, y, QR, QR, ui_theme::radius(), 0xffff_ffff);
         for (i, row) in modules.iter().enumerate() {
