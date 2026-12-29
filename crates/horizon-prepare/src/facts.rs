@@ -445,6 +445,29 @@ pub fn assemble(
     log: Log,
     progress: Progress,
 ) -> Result<PathBuf, String> {
+    assemble_parts(sources, out, true, log, progress)
+}
+
+/// [`assemble`] without its 24,000 small files, those under `assets`, `data` and `worldgen/structure`: for a
+/// launcher that puts them in one file (`horizon_core::prepared_files::write_packed`). They are the client jar's
+/// `assets` and `data`, the index's own of them ([`crate::indexed`]), and the jar's `data/minecraft/structure`
+/// templates once more under `worldgen/structure/minecraft`.
+pub fn assemble_tables(
+    sources: &Sources,
+    out: &Path,
+    log: Log,
+    progress: Progress,
+) -> Result<PathBuf, String> {
+    assemble_parts(sources, out, false, log, progress)
+}
+
+fn assemble_parts(
+    sources: &Sources,
+    out: &Path,
+    folders: bool,
+    log: Log,
+    progress: Progress,
+) -> Result<PathBuf, String> {
     progress(0.0);
     let facts = read_facts(sources.facts)?;
     let mut archive = crate::open_zip(sources.facts)?;
@@ -481,8 +504,10 @@ pub fn assemble(
     // Not current once this replaces anything: --check must not accept a half-replaced output.
     crate::check::remove_stamp(out)?;
     let mut assets = crate::sounds::assets_from_index(&store, out, &index)?;
-    log("Copying the client's assets and data");
-    crate::extract_client_resources(sources.client_jar, out, Some(&mut assets))?;
+    if folders {
+        log("Copying the client's assets and data");
+        crate::extract_client_resources(sources.client_jar, out, Some(&mut assets))?;
+    }
     // The jar's exported registry text, as preparation writes it: assembly has the client jar,
     // which holds both sides' data pack.
     let mut client = crate::open_zip(sources.client_jar)?;
@@ -496,14 +521,19 @@ pub fn assemble(
             &crate::json_resources(&mut client, folder)?,
         )?;
     }
+    let worldgen = out.join("worldgen");
+    if folders {
+        crate::write_worldgen_bundles(sources.client_jar, sources.client_jar, &worldgen, log)?;
+        crate::sounds::optional_imports(Ok(&mut assets), log);
+    } else {
+        crate::mkdir(&worldgen)?;
+        crate::write(
+            &out.join("pack.png"),
+            &crate::zip_bytes(&mut client, "pack.png")?,
+        )?;
+        crate::write_worldgen_registries(&client, &client, &worldgen)?;
+    }
     drop(client);
-    crate::write_worldgen_bundles(
-        sources.client_jar,
-        sources.client_jar,
-        &out.join("worldgen"),
-        log,
-    )?;
-    crate::sounds::optional_imports(Ok(&mut assets), log);
     crate::write_if_changed(&out.join("asset-index.json"), &index)?;
     progress(0.5);
 

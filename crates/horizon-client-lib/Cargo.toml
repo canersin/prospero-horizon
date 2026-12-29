@@ -25,6 +25,8 @@ mod_api = { package = "horizon-mod-vocab", path = "../horizon-mod-vocab" }
 # Whether a held lock file is still the one at its name (dev and inode, or volume and index).
 same-file = "1"
 horizon-assets = { path = "../horizon-assets" }
+# The game's files on a console that has none (console_launcher/game_files.rs).
+horizon-prepare = { path = "../horizon-prepare" }
 horizon-client-core = { path = "../horizon-client-core" }
 horizon-client-input = { path = "../horizon-client-input" }
 horizon-client-perf = { path = "../horizon-client-perf" }

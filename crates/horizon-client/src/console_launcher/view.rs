@@ -45,6 +45,8 @@ const HINT: f32 = 30.0;
 /// The sign-in's code for a phone, its clear edge of four modules a side included.
 const QR: f32 = 222.0;
 const CODE: f32 = 40.0;
+/// How far a download is.
+const BAR: f32 = 8.0;
 
 /// What a click does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -179,6 +181,7 @@ impl Launcher {
             Page::Skins(..) => lang::get("horizon.console.skin"),
             Page::FindSkin(..) => lang::get("horizon.console.skin.find"),
             Page::SignIn(..) => lang::get("horizon.console.account.sign_in"),
+            Page::Game(..) => lang::get("horizon.console.game"),
         }
     }
 
@@ -228,6 +231,14 @@ impl Launcher {
             Page::SignIn(_, None) | Page::Starting(_) => {
                 Some(lang::get("horizon.console.account.connecting"))
             }
+            Page::Game(_, 0) => Some(lang::get("horizon.console.game.asking")),
+            Page::Game(bytes, all) if bytes == all => {
+                Some(lang::get("horizon.console.game.preparing"))
+            }
+            Page::Game(bytes, all) => {
+                let [came, all] = [bytes, all].map(|size| size / 1_000_000);
+                Some(lang::tr("horizon.console.game.getting", &[&came, &all]))
+            }
         }
     }
 
@@ -257,7 +268,7 @@ impl Launcher {
             Page::SignIn(..) if self.refused.is_some() => {
                 vec![(MenuJob::Confirm, "horizon.console.account.retry"), back]
             }
-            Page::Getting(..) | Page::SignIn(..) | Page::Starting(_) => vec![back],
+            Page::Getting(..) | Page::SignIn(..) | Page::Starting(_) | Page::Game(..) => vec![back],
             Page::Edit(_)
             | Page::Worlds(_)
             | Page::Servers(_)
@@ -332,6 +343,13 @@ impl Launcher {
                 keyboard.draw(ui, false, self.glyphs);
             }
             Page::SignIn(_, Some(code)) => draw_code(ui, code, GUTTER, top),
+            Page::Game(bytes, all) => {
+                let came = width * *bytes as f32 / (*all).max(1) as f32;
+                ui.rounded(GUTTER, top, width, BAR, BAR / 2.0, color::hover());
+                if came >= BAR {
+                    ui.rounded(GUTTER, top, came, BAR, BAR / 2.0, color::accent());
+                }
+            }
             Page::SignIn(..) | Page::Starting(_) | Page::Getting(..) => {}
             _ => self.draw_beside(ui, top, spots),
         }
@@ -575,6 +593,11 @@ impl Launcher {
                 lang::get("horizon.console.title"),
                 lang::get("horizon.console.new.about"),
             ),
+            (Some(profile), _) if self.missing.is_some() => (
+                String::new(),
+                profile.name.clone(),
+                lang::get("horizon.console.game.none"),
+            ),
             (Some(profile), None) => (
                 String::new(),
                 profile.name.clone(),
@@ -759,6 +782,7 @@ impl Launcher {
 
     fn go_label(&self, go: Go) -> &'static str {
         match go {
+            Go::Game => "horizon.console.game",
             Go::Continue => "horizon.console.continue",
             // Beside Continue it says where else it leads.
             Go::Play if self.goes()[0] == Go::Continue => "horizon.console.menu",

@@ -19,6 +19,7 @@ use std::time::SystemTime;
 pub mod accounts;
 pub mod ahead;
 mod gallery;
+pub mod game_files;
 mod looks;
 mod microsoft;
 pub mod profiles;
@@ -27,6 +28,7 @@ mod shelf;
 mod view;
 use accounts::Account;
 use gallery::{Art, Gallery};
+use game_files::{Missing, Mojang};
 use looks::Look;
 use microsoft::{Code, Refusal, Services};
 use profiles::Profile;
@@ -41,6 +43,8 @@ const LEAP: usize = 8;
 const COLUMNS: usize = 8;
 /// The bytes between two looks at how a download goes.
 const STEP: u64 = 100_000;
+/// The same for the game's files, which are many times a pack.
+const GAME_STEP: u64 = 1_000_000;
 /// How many letters a search or a server's address has.
 const WORDS_MAX: usize = 100;
 /// A player name's length (`split_profiles::valid_name`).
@@ -76,6 +80,8 @@ enum Page {
     SignIn(Option<Profile>, Option<Code>),
     /// Getting this one's account ready to play.
     Starting(Profile),
+    /// Getting the game's files: how many bytes have come, of how many once that is known.
+    Game(u64, u64),
 }
 
 /// What a thread that asks the services tells.
@@ -89,6 +95,9 @@ enum Told {
     Code(Code),
     Account(Box<Account>),
     Refused(Refusal),
+    Game(u64, u64),
+    /// The game's files are there.
+    Ready,
 }
 
 /// Such a thread, which gives up once this is dropped.
@@ -125,6 +134,8 @@ enum Edit {
 /// Where the home page leads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Go {
+    /// The game's files, before anything can be played.
+    Game,
     /// The last world.
     Continue,
     /// The game's title screen.
@@ -174,6 +185,8 @@ pub struct Launcher {
     goal: Option<Goal>,
     /// The game's own files, for its pictures and skins.
     game: Option<ResourceSource>,
+    missing: Option<Missing>,
+    mojang: Result<Mojang, String>,
     gallery: Gallery,
     /// What a pointer can press, as last drawn.
     spots: Vec<(Area, Spot)>,
@@ -254,6 +267,8 @@ impl Launcher {
             goal: None,
             gallery: Gallery::new(game.clone()),
             game,
+            missing: None,
+            mojang: Mojang::pinned(),
             spots: Vec::new(),
         };
         let last = profiles::last(&launcher.home);
@@ -266,6 +281,12 @@ impl Launcher {
         );
         accounts::renew_ahead(&launcher.home, &launcher.services);
         Ok(launcher)
+    }
+
+    /// On a console without the game's files: a player whose account owns the game gets them before playing.
+    pub fn without_game(mut self, missing: Option<Missing>) -> Self {
+        self.missing = missing;
+        self
     }
 
     fn account(&self, profile: &Profile) -> Option<&Account> {
@@ -301,6 +322,11 @@ impl Launcher {
                 self.page = Page::Getting(profile, kind, offer, bytes);
                 return (true, None);
             }
+            (Told::Game(bytes, all), Page::Game(..)) => {
+                self.page = Page::Game(bytes, all);
+                return (true, None);
+            }
+            (Told::Ready, Page::Game(..)) => self.game_ready(),
             (Told::Got(id), Page::Getting(profile, kind, ..)) => {
                 self.open_shelf(profile, kind, Some(&id));
             }
@@ -308,7 +334,7 @@ impl Launcher {
             (Told::Failed(why), page) => {
                 eprintln!("Not got: {why}");
                 match page {
-                    Page::Getting(..) => self.back(),
+                    Page::Getting(..) | Page::Game(..) => self.back(),
                     Page::Store(profile, kind, words, _) => {
                         self.page = Page::Store(profile, kind, words, Some(Vec::new()));
                     }
@@ -322,6 +348,10 @@ impl Launcher {
                 self.home_page(Some(&account.name));
                 if kept.is_err() {
                     self.attempt(kept);
+                } else if self.missing.is_some() {
+                    // What the player signed in for.
+                    self.get_game();
+                    return (true, None);
                 }
             }
             (Told::Account(account), Page::Starting(mut profile)) => {
@@ -397,8 +427,58 @@ impl Launcher {
         self.goal.as_ref()
     }
 
+    /// Mojang's files are for who owns the game, which signing in checks.
+    fn get_game(&mut self) {
+        if self.accounts.is_empty() {
+            self.sign_in(self.profiles.get(self.place).cloned());
+            return;
+        }
+        let Some(missing) = self.missing.clone() else {
+            return;
+        };
+        self.open(Page::Game(0, 0));
+        let mojang = self.mojang.clone();
+        self.asking = Some(Asking::new(move |tell, wanted| {
+            let told = std::cell::Cell::new((0, 0));
+            let moved = |bytes: u64, all: u64| {
+                // Not every piece: the screen is drawn again for each. The last one always.
+                let step = (
+                    if bytes == all {
+                        u64::MAX
+                    } else {
+                        bytes / GAME_STEP
+                    },
+                    all,
+                );
+                if step != told.replace(step) {
+                    tell(Told::Game(bytes, all));
+                }
+                wanted()
+            };
+            let got = mojang.and_then(|mojang| game_files::get(&missing, &mojang, &moved));
+            tell(got.map_or_else(Told::Failed, |()| Told::Ready));
+        }));
+    }
+
+    fn game_ready(&mut self) {
+        let Some(missing) = self.missing.take() else {
+            return;
+        };
+        let game = ResourceSource::directory(missing.resources().to_owned());
+        let code = profiles::language(&self.home);
+        lang::set(lang::Language::load(&[&game], &code));
+        self.gallery = Gallery::new(Some(game.clone()));
+        self.game = Some(game);
+        let shown = self.profiles.get(self.place).map(|p| p.name.clone());
+        self.home_page(shown.as_deref());
+    }
+
     /// The profile, when it can play at once; an account may need a new token first.
     fn start(&mut self, profile: Profile, goal: Option<Goal>) -> Option<Profile> {
+        if self.missing.is_some() {
+            self.get_game();
+            return None;
+        }
         self.goal = goal;
         let Some(account) = self.account(&profile) else {
             return Some(self.play(profile));
@@ -480,7 +560,9 @@ impl Launcher {
         };
         let played = !self.worlds(profile).is_empty();
         let mut goes = vec![Go::Play, Go::Skin, Go::Servers];
-        if played {
+        if self.missing.is_some() {
+            goes[0] = Go::Game;
+        } else if played {
             goes = vec![Go::Continue, Go::Play, Go::Skin, Go::Worlds, Go::Servers];
         }
         goes.extend(Kind::ALL.map(Go::Shelf));
@@ -560,6 +642,7 @@ impl Launcher {
             | Page::SignIn(..)
             | Page::Starting(_)
             | Page::Find(..)
+            | Page::Game(..)
             | Page::Getting(..) => Vec::new(),
             Page::Remove(_) => vec![
                 plain("horizon.console.remove.keep"),
@@ -680,6 +763,7 @@ impl Launcher {
     fn back(&mut self) {
         match self.page.clone() {
             Page::Home => {}
+            Page::Game(..) => self.open(Page::Home),
             Page::Edit(profile) => self.show_home(&profile, Go::Edit),
             Page::Starting(profile) => self.home_page(Some(&profile.name)),
             Page::Name(None, ..) => self.show_new(Go::New),
@@ -780,7 +864,7 @@ impl Launcher {
             Page::Name(..) | Page::Address(..) | Page::Find(..) | Page::FindSkin(..) => {
                 return self.typed(Output::Done);
             }
-            Page::Getting(..) => {}
+            Page::Getting(..) | Page::Game(..) => {}
             Page::SignIn(profile, _) if self.refused.is_some() => self.sign_in(profile),
             Page::SignIn(..) | Page::Starting(_) => {}
         }
@@ -806,6 +890,7 @@ impl Launcher {
                 let world = self.worlds(&profile).first()?.folder.clone();
                 return self.start(profile, Some(Goal::World(world)));
             }
+            Go::Game => self.get_game(),
             Go::Play => return self.start(profile, None),
             Go::Worlds => self.open(Page::Worlds(profile)),
             Go::Servers => self.open(Page::Servers(profile)),

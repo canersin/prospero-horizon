@@ -278,10 +278,17 @@ impl PreparedFiles {
     }
 }
 
+type Opened = Vec<(PathBuf, Option<Arc<PreparedFiles>>)>;
+static OPENED: Mutex<Opened> = Mutex::new(Vec::new());
+
+/// `root` has a file now, where [`open`] found none.
+pub fn made(root: &Path) {
+    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    opened.retain(|(path, files)| path != root || files.is_some());
+}
+
 /// `root`'s file, opened once per process; `None` when it has no usable one.
 pub fn open(root: &Path) -> Option<Arc<PreparedFiles>> {
-    type Opened = Vec<(PathBuf, Option<Arc<PreparedFiles>>)>;
-    static OPENED: Mutex<Opened> = Mutex::new(Vec::new());
     let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((_, files)) = opened.iter().find(|(r, _)| r == root) {
         return files.clone();
@@ -381,45 +388,12 @@ pub fn write_with_readers(root: &Path, readers: usize) -> io::Result<()> {
         walk(&root.join(folder), folder, &mut files)?;
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    let pool_len: usize = files.iter().map(|(n, _, _)| n.len()).sum();
-    let data_start = HEADER as u64
-        + pad(root_bytes.len() as u64)
-        + pad(source.len() as u64)
-        + (files.len() * ENTRY) as u64
-        + pad(pool_len as u64);
     let tmp = root.join(format!("{FILE_NAME}.{}.tmp", std::process::id()));
     remove_abandoned(root);
     let result = (|| {
         let mut out = BufWriter::new(File::create(&tmp)?);
-        out.write_all(&MAGIC)?;
-        out.write_all(&VERSION.to_le_bytes())?;
-        out.write_all(
-            &u32::try_from(files.len())
-                .map_err(io::Error::other)?
-                .to_le_bytes(),
-        )?;
-        for len in [root_bytes.len(), source.len(), pool_len] {
-            out.write_all(&(len as u64).to_le_bytes())?;
-        }
-        write_padded(&mut out, root_bytes)?;
-        write_padded(&mut out, &source)?;
-        let (mut name_at, mut data_at) = (0u32, data_start);
-        for (name, _, len) in &files {
-            out.write_all(&name_at.to_le_bytes())?;
-            out.write_all(&(name.len() as u32).to_le_bytes())?;
-            out.write_all(&data_at.to_le_bytes())?;
-            out.write_all(&len.to_le_bytes())?;
-            name_at += name.len() as u32;
-            data_at += len;
-        }
-        write_padded(
-            &mut out,
-            files
-                .iter()
-                .flat_map(|(n, _, _)| n.bytes())
-                .collect::<Vec<_>>()
-                .as_slice(),
-        )?;
+        let listed = files.iter().map(|(name, _, len)| (name.as_str(), *len));
+        write_index(&mut out, root_bytes, &source, listed)?;
         for batch in files.chunks(READ_BATCH) {
             for bytes in read_listed(batch, readers)? {
                 out.write_all(&bytes)?;
@@ -434,6 +408,82 @@ pub fn write_with_readers(root: &Path, readers: usize) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// [`write`] at `path` for a root whose files were never made one by one: `files` are their names from the root,
+/// in name order, and lengths, and `bytes` has each one's. `root` is where they will be, in its canonical form,
+/// and `source` its `horizon-resources.json`.
+pub fn write_packed(
+    path: &Path,
+    root: &Path,
+    source: &[u8],
+    files: &[(String, u64)],
+    mut bytes: impl FnMut(&str) -> io::Result<Vec<u8>>,
+) -> io::Result<()> {
+    let mut out = BufWriter::with_capacity(1 << 20, File::create(path)?);
+    let listed = files.iter().map(|(name, len)| (name.as_str(), *len));
+    write_index(
+        &mut out,
+        root.as_os_str().as_encoded_bytes(),
+        source,
+        listed,
+    )?;
+    for (name, len) in files {
+        let bytes = bytes(name)?;
+        if bytes.len() as u64 != *len {
+            return Err(io::Error::other(format!("{name} isn't {len} bytes")));
+        }
+        out.write_all(&bytes)?;
+    }
+    out.into_inner()
+        .map_err(io::IntoInnerError::into_error)?
+        .sync_all()
+}
+
+/// Everything before the files' bytes.
+fn write_index<'a>(
+    out: &mut impl Write,
+    root: &[u8],
+    source: &[u8],
+    files: impl Iterator<Item = (&'a str, u64)> + Clone,
+) -> io::Result<()> {
+    let count = files.clone().count();
+    let pool_len: usize = files.clone().map(|(name, _)| name.len()).sum();
+    let data_start = HEADER as u64
+        + pad(root.len() as u64)
+        + pad(source.len() as u64)
+        + (count * ENTRY) as u64
+        + pad(pool_len as u64);
+    {
+        out.write_all(&MAGIC)?;
+        out.write_all(&VERSION.to_le_bytes())?;
+        out.write_all(
+            &u32::try_from(count)
+                .map_err(io::Error::other)?
+                .to_le_bytes(),
+        )?;
+        for len in [root.len(), source.len(), pool_len] {
+            out.write_all(&(len as u64).to_le_bytes())?;
+        }
+        write_padded(out, root)?;
+        write_padded(out, source)?;
+        let (mut name_at, mut data_at) = (0u32, data_start);
+        for (name, len) in files.clone() {
+            out.write_all(&name_at.to_le_bytes())?;
+            out.write_all(&(name.len() as u32).to_le_bytes())?;
+            out.write_all(&data_at.to_le_bytes())?;
+            out.write_all(&len.to_le_bytes())?;
+            name_at += name.len() as u32;
+            data_at += len;
+        }
+        write_padded(
+            out,
+            files
+                .flat_map(|(name, _)| name.bytes())
+                .collect::<Vec<_>>()
+                .as_slice(),
+        )
+    }
 }
 
 /// How many files [`write_with_readers`] holds in memory at once.

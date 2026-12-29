@@ -107,6 +107,12 @@ fn is_language(name: &str) -> bool {
     name == "pack.mcmeta" || name.starts_with("minecraft/lang/")
 }
 
+/// Whether the game takes this asset, named as the index names it, from there: also where the client JAR has a
+/// placeholder of the name.
+pub fn indexed(name: &str) -> bool {
+    KINDS.iter().any(|(_, wanted, ..)| wanted(name))
+}
+
 /// Full preparation can run from cached JARs without an official launcher install.
 #[cfg(test)]
 fn optional_assets(root: &Path, minecraft: Option<&Path>, log: Log) {

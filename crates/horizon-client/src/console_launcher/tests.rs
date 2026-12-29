@@ -320,6 +320,39 @@ fn an_account_takes_over_a_profile_and_plays() {
 }
 
 #[test]
+fn without_the_game_an_owner_gets_it_before_playing() {
+    let home = Home::new("missing");
+    fs::write(home.0.join("microsoft-client-id.txt"), ID).unwrap();
+    let missing = || Missing::at(&home.0.join("resources"), &home.0.join("no-tables.zip"));
+    let open = || {
+        let launcher = Launcher::new(home.0.clone(), None).unwrap();
+        launcher.without_game(missing())
+    };
+    let mut launcher = open();
+    launcher.services = services("CanMC", 86_400).0;
+    // Whoever hasn't signed in signs in first, and goes on to the download by themselves.
+    assert!(press(&mut launcher, &[South]).is_none());
+    assert!(matches!(launcher.page, Page::SignIn(Some(_), _)));
+    assert!(settle(&mut launcher).is_none());
+    assert_eq!(home.names(), ["CanMC"]);
+    // This title came without its tables: it says so, and nothing starts.
+    assert_eq!(launcher.page, Page::Home);
+    assert!(launcher.refused.is_some());
+    // A server is no way around it.
+    visit(&mut launcher, Go::Servers);
+    press(&mut launcher, &[South]);
+    launcher.typed(Output::Text("example.org".into()));
+    assert!(launcher.typed(Output::Done).is_none());
+    assert!(settle(&mut launcher).is_none());
+    // With the files there it plays.
+    fs::create_dir_all(home.0.join("resources")).unwrap();
+    fs::write(home.0.join("resources/horizon-resources.json"), "{}").unwrap();
+    let mut launcher = open();
+    press(&mut launcher, &[South]);
+    assert_eq!(settle(&mut launcher).unwrap().name, "CanMC");
+}
+
+#[test]
 fn an_old_token_is_renewed_or_the_player_told() {
     let home = Home::new("renew");
     fs::write(home.0.join("microsoft-client-id.txt"), ID).unwrap();

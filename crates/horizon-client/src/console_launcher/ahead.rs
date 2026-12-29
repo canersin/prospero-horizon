@@ -39,6 +39,7 @@ fn steps(resources: &Path, folder: &Path) -> Vec<(&'static str, Vec<PathBuf>)> {
     let mut tables = Vec::new();
     // `horizon-data.bin` is one of them, with nearly all the small files.
     list(resources, false, &mut tables);
+    tables.retain(|path| !path.ends_with(super::game_files::SOUNDS));
     list(&resources.join("worldgen"), false, &mut tables);
     let mut kept = Vec::new();
     list(&cache, true, &mut kept);

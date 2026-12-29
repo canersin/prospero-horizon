@@ -26,7 +26,7 @@ mod worker;
 
 pub use check::{check, missing_extras, STAMP};
 pub use files::clone_or_copy;
-pub use sounds::{add_assets, fonts, languages, packs, panorama, sounds, BUILT_IN_PACKS};
+pub use sounds::{add_assets, fonts, indexed, languages, packs, panorama, sounds, BUILT_IN_PACKS};
 
 use pyjson::Value;
 use sha2::Digest;
@@ -1536,6 +1536,16 @@ pub(crate) fn write_worldgen_bundles(
         let data = zip_bytes(&mut server.clone(), name)?;
         write_if_changed(&out.join("structure/minecraft").join(relative), &data)
     })?;
+    write_worldgen_registries(&server, &client, out)?;
+    (log)(&format!(
+        "Wrote the world generator's bundle{}",
+        took(started)
+    ));
+    Ok(())
+}
+
+/// The bundle without its structure templates.
+fn write_worldgen_registries(server: &Jar, client: &Jar, out: &Path) -> Result<(), String> {
     pool::map(&WORLDGEN_BUNDLES, |(name, path)| {
         let prefix = format!("data/minecraft/{path}/");
         let resources = json_resources(&mut server.clone(), &prefix)?;
@@ -1549,10 +1559,6 @@ pub(crate) fn write_worldgen_bundles(
             &pyjson::dumps(&resources, &pyjson::COMPACT),
         )
     })?;
-    (log)(&format!(
-        "Wrote the world generator's bundle{}",
-        took(started)
-    ));
     Ok(())
 }
 

@@ -34,13 +34,13 @@ hands out. The result is `dist/PPSA99264/` and its zip.
 ## Start it
 
 1. Install the `PPSA99264` folder with a homebrew loader that gives titles access to `/data`.
-2. Prepare the resources on a PC from your own copy of the game ([native client](native-client.md)), and
-   copy the prepared folder to `/data/horizon/resources`, so that
+2. Start it, press *Download the game* and sign in ([Game files](#game-files)). Or prepare the resources on a PC from your own
+   copy of the game ([native client](native-client.md)), and copy the prepared folder to `/data/horizon/resources`, so that
    `/data/horizon/resources/horizon-resources.json` exists (`/data/homebrew/horizon/resources` and
    `resources` in the title's folder work too). `python3 tools/ps5/package.py fast /path/to/resources` puts them
    in the title: one folder to copy, for your own console only, as the files are Mojang's.
    `assets/minecraft/sounds` is half of the size: without it the title is silent.
-3. Start the title. Worlds, settings and `logs/latest.log` are in `/data/horizon`. When the game stops, a notification shows
+3. Worlds, settings and `logs/latest.log` are in `/data/horizon`. When the game stops, a notification shows
    the end of its error output, which is also in `/data/horizon/title.log`
    (`title.log.old`: the start before). A crash shows a notification with its address in the
    image, for `llvm-addr2line -e target/x86_64-ps5-freebsd/fast/prospero-horizon`.
@@ -116,6 +116,27 @@ No shader pack has been measured at 4K. A failed download's reason is in `title.
 The mods' files are mirrored over the game's prepared ones with symbolic links, which a title can't make. `tools/ps5/title/links.c`
 keeps each link as a small file, `NAME.ps5-link`, under `.horizon-cache/mod-content`, and the title's file calls follow it.
 
+## Game files
+
+The title has none of Minecraft's files. Without prepared ones (`horizon-resources.json` in `/data/horizon/resources`,
+`/data/homebrew/horizon/resources` or the title's own `resources`) the launcher has *Download the game* in place of *Play*. It
+needs a signed-in account, which signing in found to own the game. `console_launcher/game_files.rs` then downloads the version
+`research-lock.json` pins from Mojang, checks every file against its SHA-1, and prepares it on the console as in
+[prepare-without-java.md](prepare-without-java.md), with the computed tables the title brings in `/app0/horizon-facts.zip`.
+
+- The console makes some ten files a second, and the game has 29,000. So a download is a few large files in
+  `/data/horizon/resources.part`, which stay until all is prepared: a stopped one goes on where it was.
+- What is prepared is about 60 files. The small ones are in two: `horizon-data.bin`, which the game reads by itself
+  (`prepared_files.rs`), and `horizon-sounds.bin` of the same layout. `title/pack.c` shows both as the folders they stand for,
+  so mods and packs find each file under its name. A folder prepared on a PC and copied works as before.
+- They are prepared in `resources.ready` and get their name last. A folder that was there without its last file, such as an
+  unfinished copy, becomes `resources.unfinished-<time>`: nothing of the player's is deleted.
+- `package.py` takes the tables from `dist/horizon-facts.zip`. Make them once per version, from files prepared on a PC with Java:
+
+```sh
+cargo run --release -p horizon-prepare -- pack-facts --resources .local/horizon-client/26.4.1 --out dist/horizon-facts.zip
+```
+
 ## Accounts
 
 A profile can be a Microsoft account that owns Minecraft: Java Edition: *Sign in with Microsoft* on the last tab makes one
@@ -169,8 +190,8 @@ is silent.
 
 Two limits differ from other platforms. The guest stack is 16 MiB instead of 128, which also lowers how deep functions can call each other. The display is always 4K.
 
-Horizon ships no Minecraft files here either: the prepared resources are made on a PC from the player's
-own copy and copied over.
+The package has none of the game's code, art or sounds: the console downloads them from Mojang for an account that owns the game.
+`horizon-facts.zip` in it holds the tables computed from the game.
 
 ## References
 

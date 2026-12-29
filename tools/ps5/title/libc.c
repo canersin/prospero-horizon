@@ -23,11 +23,13 @@
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "links.h"
+#include "pack.h"
 
 static int kernel_random(const char *source, void *buffer, size_t size)
 {
@@ -216,6 +218,15 @@ static int checked(int result, const char *call, const char *path, int file)
 }
 
 int __real_open(const char *path, int flags, ...);
+/* `path` itself, or out of the packs (pack.c). A folder of theirs can be there, empty: theirs is the one. */
+static int open_one(const char *path, int flags, int mode)
+{
+    int file = flags & O_DIRECTORY ? pack_open(path, flags) : -1;
+    if (file < 0)
+        file = __real_open(path, flags, mode);
+    return file < 0 && errno == ENOENT ? pack_open(path, flags) : file;
+}
+
 int __wrap_open(const char *path, int flags, ...)
 {
     int mode = 0;
@@ -226,12 +237,12 @@ int __wrap_open(const char *path, int flags, ...)
         va_end(arguments);
     }
     WITH_ABSOLUTE(path, -1);
-    int file = __real_open(path, flags, mode);
+    int file = open_one(path, flags, mode);
     if (file < 0 && errno == ENOENT) {
         char led[PATH_MAX];
         const char *target = links_follow(path, led, !(flags & O_NOFOLLOW));
         if (target)
-            file = __real_open(target, flags, mode);
+            file = open_one(target, flags, mode);
         else if (flags & O_NOFOLLOW && links_is_link(path))
             errno = ELOOP;
     }
@@ -249,13 +260,19 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 }
 
 int __real_stat(const char *path, struct stat *status);
+static int stat_one(const char *path, struct stat *status)
+{
+    int result = __real_stat(path, status);
+    return result < 0 && errno == ENOENT ? pack_stat(path, status) : result;
+}
+
 int __wrap_stat(const char *path, struct stat *status)
 {
     WITH_ABSOLUTE(path, -1);
-    int result = __real_stat(path, status);
+    int result = stat_one(path, status);
     char led[PATH_MAX];
     const char *target = result == 0 || errno != ENOENT ? NULL : links_follow(path, led, 1);
-    return target ? __real_stat(target, status) : result;
+    return target ? stat_one(target, status) : result;
 }
 
 /* The console refuses lstat, so a file is described through a descriptor that no link was followed to. Of
@@ -272,6 +289,8 @@ static int describe_link(struct stat *status)
 static int describe(const char *path, struct stat *status)
 {
     int result = __real_lstat(path, status);
+    if (result < 0 && errno == ENOENT)
+        return pack_stat(path, status);
     if (result == 0 || errno != EPERM)
         return result;
     int file = __real_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0);
@@ -284,7 +303,9 @@ static int describe(const char *path, struct stat *status)
     }
     if (errno == ELOOP || errno == EMLINK)
         return describe_link(status);
-    if (errno == ENOENT || errno == ENOTDIR)
+    if (errno == ENOENT)
+        return pack_stat(path, status);
+    if (errno == ENOTDIR)
         return -1;
     /* It can't be opened, a socket say. */
     return checked(__real_stat(path, status), "lstat", path, -1);
@@ -357,6 +378,8 @@ int __wrap_rename(const char *from, const char *to)
     int result = __real_rename(from, to);
     if (result == 0 && links_is_link(to))
         links_remove(to); /* what took its name replaces it */
+    if (result == 0)
+        pack_replaced(to);
     return checked(result, "rename", to, -1);
 }
 
@@ -375,7 +398,41 @@ int __wrap_close(int file)
             if (atomic_compare_exchange_weak(&copies[file], &left, left - 1))
                 return 0;
     }
+    if (pack_is(file))
+        pack_close(file);
     return __real_close(file);
+}
+
+ssize_t __real_readv(int file, const struct iovec *parts, int count);
+ssize_t __wrap_readv(int file, const struct iovec *parts, int count)
+{
+    return pack_is(file) ? pack_read(file, parts, count) : __real_readv(file, parts, count);
+}
+ssize_t __real_read(int file, void *buffer, size_t size);
+ssize_t __wrap_read(int file, void *buffer, size_t size)
+{
+    struct iovec whole = {buffer, size};
+    return pack_is(file) ? pack_read(file, &whole, 1) : __real_read(file, buffer, size);
+}
+ssize_t __real_pread(int file, void *buffer, size_t size, off_t at);
+ssize_t __wrap_pread(int file, void *buffer, size_t size, off_t at)
+{
+    return pack_is(file) ? pack_pread(file, buffer, size, at) : __real_pread(file, buffer, size, at);
+}
+off_t __real_lseek(int file, off_t offset, int from);
+off_t __wrap_lseek(int file, off_t offset, int from)
+{
+    return pack_is(file) ? pack_lseek(file, offset, from) : __real_lseek(file, offset, from);
+}
+int __real_fstat(int file, struct stat *status);
+int __wrap_fstat(int file, struct stat *status)
+{
+    return pack_is(file) ? pack_fstat(file, status) : __real_fstat(file, status);
+}
+int __real_getdents(int file, char *buffer, int size);
+int __wrap_getdents(int file, char *buffer, int size)
+{
+    return pack_is(file) ? pack_getdents(file, buffer, size) : __real_getdents(file, buffer, size);
 }
 
 int __real_fcntl(int file, int command, ...);

@@ -2590,6 +2590,7 @@ dependencies = [
  "horizon-narrator",
  "horizon-optifine",
  "horizon-perf-format",
+ "horizon-prepare",
  "horizon-protocol",
  "horizon-server-files",
  "horizon-shader-api",

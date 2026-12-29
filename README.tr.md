@@ -8,88 +8,58 @@ Java gerekmez.
 
 ![Prospero Horizon PlayStation 5'te, Hypixel'in SkyWars lobisinde](docs/media/ps5-hypixel.jpg)
 
-*PS5'te, Hypixel'in SkyWars lobisinde.* `v0.1.0-alpha.2` ile **Microsoft girişi ve çok oyunculu oyun çalışıyor**.
+*PS5'te, Hypixel'in SkyWars lobisinde.* `v0.1.0-alpha.3` ile **oyunu konsol kendisi indiriyor**: bilgisayarda dosya hazırlamak yok.
 
 > **Resmi bir Minecraft ürünü değildir. Mojang ya da Microsoft tarafından onaylanmamıştır, onlarla bağlantısı yoktur.** Sony
 > Interactive Entertainment ve Horizon projesiyle de bağlantısı yoktur. Bu portla ilgili sorunları Horizon'a değil,
 > [buraya](https://github.com/canersin/prospero-horizon/issues) yazın.
 
-**İndirilen pakette Minecraft dosyası yoktur.** Bu dosyaları bilgisayarınızda, kendi oyununuzdan bir kez hazırlayıp konsola
-kopyalarsınız. Adımlar aşağıda.
+**Minecraft tek tuşla kurulur.** Minecraft: Java Edition'a sahip Microsoft hesabınızla giriş yapın, *Oyunu indir*'e basın; konsol
+dosyaları doğrudan Mojang'ın sunucularından alır. Bu portun paketinde oyunun kodu, görselleri ya da sesleri yoktur, yalnızca oyundan
+hesaplanmış sayı ve isim tabloları vardır.
 
 ## Gerekenler
 
 - Homebrew çalıştıran bir PS5 ve `/data/homebrew` içindeki oyunları kuran, onlara `/data` erişimi veren bir yükleyici. Port **tek bir
   konsolda, 14.23 sistem yazılımında**, kstuff, ShadowMountPlus ve nexHEN ile denendi. Başkaları da çalışabilir ama henüz deneyen olmadı.
 - Konsola dosya kopyalamanın bir yolu: FTP payload'ı ya da web dosya yöneticisi.
-- Kendi **Minecraft: Java Edition** oyununuz ve Windows, macOS ya da Linux yüklü bir bilgisayar.
-- Konsolda yaklaşık 1,5 GB boş yer.
+- **Minecraft: Java Edition**'a sahip bir Microsoft hesabı ve giriş yapmak için bir telefon ya da bilgisayar.
+- Yaklaşık 530 MB indirecek internet bağlantısı ve konsolda yaklaşık 1,5 GB boş yer.
 
 ## Kurulum
 
-### 1. Oyun dosyalarını bilgisayarda hazırlayın
+1. **[`PPSA99264.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.3/PPSA99264.zip) dosyasını indirin** ve açın.
+2. İçindeki `PPSA99264` klasörünü konsolda `/data/homebrew/` içine **kopyalayın**: `/data/homebrew/PPSA99264/eboot.bin` yerinde olmalı.
+3. Ana ekrandan **Prospero Horizon'u açın** ve **Oyunu indir**'e basın. İlk seferde [giriş yapmanızı](#microsoft-ile-giriş) ister, sonra
+   kendiliğinden devam eder.
+4. **Oynayın.** Denenen konsolda indirme yaklaşık 3 dakika, dosyaları hazırlama yaklaşık 10 saniye sürdü. Bu yalnızca bir kez yapılır.
 
-1. [playhorizon.dev](https://playhorizon.dev) adresinden Horizon launcher'ı kurun ve Minecraft: Java Edition'a sahip Microsoft
-   hesabınızla giriş yapın.
-2. Launcher, Minecraft **26.4.1** için en yeni sürümünü kursun. Oyunu bir kez başlatın: ilk açılıştan önce oyun dosyalarını hazırlar.
-3. Launcher'ın klasörünü açın:
-
-   | Bilgisayar | Klasör |
-   |---|---|
-   | Windows | `%APPDATA%\horizon-launcher\versions` (Dosya Gezgini'nin adres çubuğuna yapıştırın) |
-   | macOS | `~/Library/Application Support/horizon-launcher/versions` (Finder: Git → Klasöre Git) |
-   | Linux | `~/.local/share/horizon-launcher/versions` |
-
-4. En yeni sürümün klasörüne, sonra `.local`, sonra `horizon-client` klasörüne girin. macOS ve Linux'ta `.local` gizlidir: Cmd+Shift+. ya
-   da Ctrl+H ile gizli dosyaları gösterin. Size gereken, oradaki **`26.4.1`** klasörüdür.
-
-**Kontrol edin:** `26.4.1` klasöründe `horizon-resources.json` olmalı, `horizon-prepare.json` içinde de `"output_version": 6` yazmalı.
-Başka bir sayı yazıyorsa bu sürüm o dosyalarla açılmayabilir.
-
-### 2. Oyunu konsola kopyalayın
-
-1. [Releases](https://github.com/canersin/prospero-horizon/releases) sayfasından `PPSA99264.zip` dosyasını indirip açın.
-2. İçindeki `PPSA99264` klasörünü `/data/homebrew/` içine kopyalayın.
-
-### 3. Oyun dosyalarını konsola kopyalayın
-
-`26.4.1` klasörünü `/data/horizon/` içine kopyalayın ve **adını `resources` yapın**. `/data/horizon` yoksa oluşturun.
-
-Sonunda böyle görünmeli:
-
-```text
-/data
-├── homebrew
-│   └── PPSA99264                    ← indirdiğiniz klasör
-│       ├── eboot.bin
-│       ├── horizon-wasm-std.wasm
-│       ├── sce_module
-│       └── sce_sys
-└── horizon
-    └── resources                    ← adı değiştirilmiş "26.4.1" klasörünüz
-        ├── horizon-resources.json   ← tam olarak burada olmalı
-        ├── assets
-        ├── data
-        ├── worldgen
-        └── …
-```
-
-En sık yapılabilecek iki hata: `/data/horizon/resources/26.4.1/…` (bir klasör fazla) ve yarım kalan kopyalama. Yaklaşık 29.000 küçük
-dosya olduğu için FTP ile kopyalamak zaman alır.
-
-FTP kullanmadan da olur: klasörü, oyunu konsola kopyalamadan önce `PPSA99264/resources` olarak oyunun içine koyun. Böyle bir kopyayı
-kimseyle paylaşmayın, o dosyalar Mojang'ındır.
-
-### 4. Oynayın
-
-Ana ekrandan **Prospero Horizon**'u açın. Kendi launcher'ı bir oyuncu adı sorar ve dünyalarınızı açar. İlk açılış sonrakilerden uzun sürer.
+Oyunu kapattığınız ya da bağlantı koptuğu için yarım kalan indirme, bir dahaki sefere kaldığı yerden devam eder.
 
 **Güncellemek için** yalnızca `/data/homebrew/PPSA99264` klasörünü değiştirin. Dünyalar, ayarlar ve oyun dosyaları `/data/horizon`
 içindedir, yerinde kalır.
 
+<details>
+<summary>Konsolda internet yoksa ya da oyun dosyalarını zaten kopyaladıysanız</summary>
+
+Bilgisayarda hazırlanmış dosyalar çalışmaya devam eder; dosyaları `/data/horizon/resources` içinde duranların yeniden indirmesi gerekmez.
+Hazırlamak için:
+
+1. [playhorizon.dev](https://playhorizon.dev) adresinden Horizon launcher'ı kurun, giriş yapın ve Minecraft **26.4.1** için en yeni
+   sürümünü bir kez başlatın.
+2. Launcher'ın `versions` klasörünü açın: Windows'ta `%APPDATA%\horizon-launcher\versions`, macOS'ta
+   `~/Library/Application Support/horizon-launcher/versions`, Linux'ta `~/.local/share/horizon-launcher/versions`. En yeni sürümün
+   klasöründe önce `.local`, sonra `horizon-client` klasörüne girin.
+3. Oradaki `26.4.1` klasörünü konsolda `/data/horizon/` içine kopyalayın ve **adını `resources` yapın**:
+   `/data/horizon/resources/horizon-resources.json` yerinde olmalı. İçindeki `horizon-prepare.json` dosyasında `"output_version": 6` yazmalı.
+
+Yaklaşık 29.000 küçük dosya olduğu için bu, indirmekten çok daha uzun sürer. Dosyaları kimseyle paylaşmayın, onlar Mojang'ındır.
+
+</details>
+
 ## Açılmıyorsa
 
-- **"No game files"**: `/data/horizon/resources/horizon-resources.json` yerinde değil. Yukarıdaki şemayla karşılaştırın.
+- **İndirme durursa**: nedenini launcher yazar. Bağlantıyı ve boş yeri kontrol edip yeniden *Oyunu indir*'e basın.
 - **Kapanıyorsa**: nedeni `/data/horizon/title.log` dosyasının sonundadır. Oyunun kendi kaydı `/data/horizon/logs/latest.log`.
 - **Başlatılamıyor diyorsa**: homebrew yükleyicinizi yeniden çalıştırıp tekrar açın.
 
@@ -99,6 +69,7 @@ hesabınıza giriş anahtarları durur.
 
 ## Çalışanlar
 
+- Oyunu konsolda indirip hazırlama
 - Tek oyunculu dünyalar, konsolun ekran kartında Vulkan ile 4K
 - Ses: televizyonda ve kola takılan kulaklıkta
 - DualSense, USB kablosuyla Xbox kolu, USB klavye ve fare

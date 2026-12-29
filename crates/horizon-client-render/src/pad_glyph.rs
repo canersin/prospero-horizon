@@ -574,7 +574,7 @@ fn draw_art(
     // atlas filtered to this size draws the glyph where there is one.
     let shown = (h * batch.scale).round() as u32;
     let copies = atlas.smaller.get(name).into_iter().flatten().copied();
-    let small = copies.into_iter().find(|copy| copy.h as u32 >= shown);
+    let small = copies.into_iter().find(|copy| copy.h >= shown);
     match small {
         Some(small) => batch.rect_uv(x, y, w, h, small, tint),
         None => batch.sprite_scaled(atlas, name, x, y, w, h, tint),

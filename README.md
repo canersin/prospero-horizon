@@ -7,88 +7,56 @@ An unofficial, non-commercial port of [Horizon](https://github.com/horizon-rust/
 
 ![Prospero Horizon on a PlayStation 5, in Hypixel's SkyWars lobby](docs/media/ps5-hypixel.jpg)
 
-*On a PS5, in Hypixel's SkyWars lobby.* **Signing in with Microsoft and multiplayer work** since `v0.1.0-alpha.2`.
+*On a PS5, in Hypixel's SkyWars lobby.* Since `v0.1.0-alpha.3` **the console downloads the game by itself**: no computer to prepare files on.
 
 > **Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.** Not associated with Sony
 > Interactive Entertainment or the Horizon project either. Please report problems with this port
 > [here](https://github.com/canersin/prospero-horizon/issues), not to Horizon.
 
-**The download has no Minecraft files in it.** You make them on a computer from your own copy of the game, once, and copy them to the
-console. The steps are below.
+**One button installs Minecraft.** Sign in with the Microsoft account that owns Minecraft: Java Edition, press *Download the game*, and
+the console gets the files from Mojang's own servers. This port's download has none of the game's code, art or sounds in it, only tables
+of numbers and names worked out from the game.
 
 ## What you need
 
 - A PS5 that already runs homebrew, with a loader that installs titles from `/data/homebrew` and lets them use `/data`. This port was
   tested on **one console, system software 14.23**, with kstuff, ShadowMountPlus and nexHEN. Others may work; nobody has tried yet.
 - A way to copy files to the console: an FTP payload or a web file manager.
-- Your own copy of **Minecraft: Java Edition**, and a Windows, macOS or Linux computer.
-- About 1.5 GB free on the console.
+- A Microsoft account that owns **Minecraft: Java Edition**, and a phone or computer to sign in on.
+- An internet connection for about 530 MB, and about 1.5 GB free on the console.
 
 ## Install
 
-### 1. Make the game files on your computer
+1. **Download [`PPSA99264.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.3/PPSA99264.zip)** and unpack it.
+2. **Copy** the folder `PPSA99264` to `/data/homebrew/` on the console, so that `/data/homebrew/PPSA99264/eboot.bin` exists.
+3. **Start Prospero Horizon** from the home screen and press **Download the game**. The first time it asks you to
+   [sign in](#signing-in-with-microsoft), then goes on by itself.
+4. **Play.** On the console it was tried on, the download took about 3 minutes and preparing the files about 10 seconds. This is needed once.
 
-1. Install the Horizon launcher from [playhorizon.dev](https://playhorizon.dev) and sign in with the Microsoft account that owns
-   Minecraft: Java Edition.
-2. Let it install its newest version for Minecraft **26.4.1**, and start the game once. Before the first start it prepares the game files.
-3. Open the launcher's folder:
-
-   | Computer | Folder |
-   |---|---|
-   | Windows | `%APPDATA%\horizon-launcher\versions` (paste it in Explorer's address bar) |
-   | macOS | `~/Library/Application Support/horizon-launcher/versions` (Finder: Go → Go to Folder) |
-   | Linux | `~/.local/share/horizon-launcher/versions` |
-
-4. Open the newest version's folder, then `.local`, then `horizon-client`. On macOS and Linux `.local` is hidden: show hidden files with
-   Cmd+Shift+. or Ctrl+H. The folder **`26.4.1`** in there is the one you need.
-
-**Check it:** the `26.4.1` folder has a file `horizon-resources.json`, and `horizon-prepare.json` in it says `"output_version": 6`.
-With another number this release may not start with those files.
-
-### 2. Copy the title to the console
-
-1. Download `PPSA99264.zip` from [Releases](https://github.com/canersin/prospero-horizon/releases) and unpack it.
-2. Copy the folder `PPSA99264` to `/data/homebrew/`.
-
-### 3. Copy the game files to the console
-
-Copy the `26.4.1` folder to `/data/horizon/` and **rename it to `resources`**. Make `/data/horizon` if it isn't there.
-
-It should look like this:
-
-```text
-/data
-├── homebrew
-│   └── PPSA99264                    ← from the download
-│       ├── eboot.bin
-│       ├── horizon-wasm-std.wasm
-│       ├── sce_module
-│       └── sce_sys
-└── horizon
-    └── resources                    ← your "26.4.1" folder, renamed
-        ├── horizon-resources.json   ← must be exactly here
-        ├── assets
-        ├── data
-        ├── worldgen
-        └── …
-```
-
-Two mistakes to look for: `/data/horizon/resources/26.4.1/…` (one folder too deep), and a copy that stopped halfway. It is about 29,000
-small files, so FTP takes a while.
-
-Without FTP you can put the folder in the title instead, as `PPSA99264/resources`, before you copy the title. Keep such a copy to
-yourself: those files are Mojang's.
-
-### 4. Play
-
-Start **Prospero Horizon** from the home screen. Its launcher asks for a player name and opens your worlds. The first start is slower than
-the later ones.
+A download that stops, because you closed the title or the connection went, goes on where it was the next time.
 
 **To update**, replace `/data/homebrew/PPSA99264`. Worlds, settings and game files are in `/data/horizon` and stay.
 
+<details>
+<summary>Without internet on the console, or if you already copied the game files</summary>
+
+Files prepared on a computer still work, and nobody who has them in `/data/horizon/resources` has to download again. To make them:
+
+1. Install the Horizon launcher from [playhorizon.dev](https://playhorizon.dev), sign in, and start its newest version for Minecraft
+   **26.4.1** once.
+2. Open the launcher's `versions` folder: `%APPDATA%\horizon-launcher\versions` on Windows,
+   `~/Library/Application Support/horizon-launcher/versions` on macOS, `~/.local/share/horizon-launcher/versions` on Linux. In the newest
+   version's folder, open `.local`, then `horizon-client`.
+3. Copy the `26.4.1` folder from there to `/data/horizon/` on the console and **rename it to `resources`**:
+   `/data/horizon/resources/horizon-resources.json` must exist. `horizon-prepare.json` in it should say `"output_version": 6`.
+
+It is about 29,000 small files, so this takes much longer than the download. Keep them to yourself: they are Mojang's.
+
+</details>
+
 ## If it doesn't start
 
-- **"No game files"**: `/data/horizon/resources/horizon-resources.json` isn't there. Compare with the picture above.
+- **The download stops**: the launcher says why. Check the connection and the free space, then press *Download the game* again.
 - **It closes**: the reason is at the end of `/data/horizon/title.log`. The game's own log is `/data/horizon/logs/latest.log`.
 - **It says it can't be started**: start your homebrew loader again, then the title.
 
@@ -97,6 +65,7 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 
 ## What works
 
+- Downloading and preparing the game on the console
 - Singleplayer worlds, drawn by the console's GPU through Vulkan at 4K
 - Sound, on the television and on headphones plugged into the controller
 - DualSense, Xbox controllers on a USB cable, USB keyboards and mice

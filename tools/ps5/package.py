@@ -59,6 +59,13 @@ def main() -> None:
     else:
         print(f"no {library}: WebAssembly mods won't load")
 
+    # What a console prepares the player's download with: `horizon-prepare pack-facts` (docs/ps5.md).
+    tables = ROOT / "dist/horizon-facts.zip"
+    if tables.is_file():
+        shutil.copy(tables, title)
+    else:
+        print(f"no {tables}: the launcher can't get the game")
+
     if len(sys.argv) > 2:
         shutil.copytree(sys.argv[2], title / "resources", ignore=shutil.ignore_patterns("*.lock"))
 

@@ -42,6 +42,7 @@ WRAPPED = (
     "main", "exit", "sysctl", "write", "writev", "chdir", "ps5_getcwd",
     "open", "fopen", "stat", "lstat", "mkdir", "rmdir", "unlink", "chmod", "utimes", "rename",
     "fchmod", "close", "fcntl", "ftruncate", "flock", "fdatasync", "fsync", "ioctl", "connect",
+    "read", "readv", "pread", "lseek", "fstat", "getdents",
 )
 
 # The console's modules a title can import from. The SDK has stubs of more, and an import from one

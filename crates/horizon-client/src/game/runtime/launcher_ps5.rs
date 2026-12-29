@@ -6,6 +6,7 @@ use super::*;
 use horizon_assets::resource_source::ResourceSource;
 use horizon_client::console_launcher::{
     Goal, Launcher, accounts, ahead,
+    game_files::Missing,
     profiles::{self, Profile},
 };
 use horizon_client::gamepad::Button;
@@ -15,6 +16,8 @@ use std::ffi::OsString;
 use std::path::Path;
 use winit::event::MouseButton;
 
+/// The computed tables that come with the title (docs/ps5.md, "Game files").
+const TABLES: &str = "/app0/horizon-facts.zip";
 /// How often the controllers are read.
 const EVERY: Duration = Duration::from_millis(8);
 
@@ -78,7 +81,10 @@ fn choose(home: &Path, resources: &Path) -> Result<(Profile, Option<Goal>)> {
     let all = profiles::list(home).unwrap_or_default();
     let last = profiles::last(home);
     let likely = all.iter().find(|p| Some(&p.name) == last.as_ref());
-    if let Some(profile) = likely.or(all.first()) {
+    let missing = Missing::at(resources, Path::new(TABLES));
+    if let Some(profile) = likely.or(all.first())
+        && missing.is_none()
+    {
         ahead::read(resources.to_path_buf(), profile.folder.clone());
     }
     let source = ResourceSource::directory(resources.to_path_buf());
@@ -88,7 +94,7 @@ fn choose(home: &Path, resources: &Path) -> Result<(Profile, Option<Goal>)> {
         window: None,
         renderer: None,
         atlas: HudAtlas::build(&source)?,
-        launcher: Launcher::new(home.to_path_buf(), Some(source))?,
+        launcher: Launcher::new(home.to_path_buf(), Some(source))?.without_game(missing),
         pads: pad::LauncherPads::default(),
         pointer: (0.0, 0.0),
         chosen: None,

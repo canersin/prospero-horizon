@@ -166,7 +166,7 @@ static void open_log(void)
 }
 
 /* The prepared game files: beside the player's own, or where a homebrew loader keeps its titles, as the
- * folder of that name or inside the title's. Without any there is nothing to start. */
+ * folder of that name or inside the title's. Without any the title's launcher gets them, to the first. */
 static char *find_resources(void)
 {
     static char *const places[] = {
@@ -181,9 +181,7 @@ static char *find_resources(void)
         }
         fprintf(stderr, "No game files in %s: %s\n", places[i], strerror(errno));
     }
-    fprintf(stderr, "No game files. Prepare them on a PC and copy them to " HOME "/resources: "
-            "github.com/canersin/prospero-horizon\n");
-    __wrap_exit(1);
+    return places[0];
 }
 
 /* Linked with --wrap=main: the first is what the title's runtime calls, the second Rust's. */
