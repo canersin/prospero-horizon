@@ -41,7 +41,7 @@ use horizon_client::actions::Action;
 use horizon_client::{
     Result,
     creative::Creative,
-    gamepad::{self, Button, Rect},
+    gamepad::{self, Button, Rect, Rumble},
     hud::HudBatch,
     options_ui::{Event, Page},
     osk::{self, Keyboard},
@@ -195,6 +195,7 @@ pub(super) struct MenuCursor {
     repeats: u32,
     /// The on-screen keyboard, open over a text field.
     pub(super) osk: Option<Keyboard>,
+    osk_motion: osk::Motion,
     /// The screen it opened over (`Game::key_screen`): it closes once another one is up.
     osk_screen: u64,
     /// The recipe being crafted straight into the inventory (`pad_craft`).
@@ -775,13 +776,22 @@ impl Game<'_> {
         }
         // The on-screen keyboard takes every button while it is open.
         if let Some(keyboard) = self.pad.menu.osk.as_mut() {
-            if let Some(out) = keyboard.button(button) {
-                self.pad_osk_output(out);
-            }
-            if matches!(
+            let before = keyboard.clone();
+            let out = keyboard.button(button);
+            let moved = matches!(
                 button,
                 Button::DPadUp | Button::DPadDown | Button::DPadLeft | Button::DPadRight
-            ) {
+            );
+            if moved {
+                self.pad_rumble(Rumble::KeyStep);
+            } else if out.is_some() || *keyboard != before {
+                self.pad.menu.osk_motion.press();
+                self.pad_rumble(Rumble::KeyPress);
+            }
+            if let Some(out) = out {
+                self.pad_osk_output(out);
+            }
+            if moved {
                 self.pad.menu.repeat = Some((button, Instant::now(), false));
             }
             return Ok(());
@@ -994,6 +1004,7 @@ impl Game<'_> {
     fn pad_step(&mut self, event_loop: &dyn EventLoopCtl, button: Button) {
         if let Some(keyboard) = self.pad.menu.osk.as_mut() {
             keyboard.step(button);
+            self.pad_rumble(Rumble::KeyStep);
             return;
         }
         // A slider's step is a click, which a waiting key row would bind.
@@ -2308,6 +2319,7 @@ impl Game<'_> {
     fn pad_open_horizon_keyboard(&mut self) {
         let suggests = self.screen == Screen::Chat && self.title.is_none() && !self.dialog_open();
         self.pad.menu.osk = Some(Keyboard::new(self.pad_enter_keeps_typing(), suggests));
+        self.pad.menu.osk_motion = osk::Motion::default();
         self.pad.menu.osk_screen = self.key_screen();
     }
 
@@ -2432,7 +2444,9 @@ impl Game<'_> {
             let mut ui =
                 horizon_client::ui_theme::Ui::new(&self.gui.atlas, batch, self.cursor.pixel());
             let options = &self.ui.options;
-            keyboard.draw(&mut ui, at_top, options.pad_glyphs);
+            let moves = self.settings.controller.menu_motion;
+            let motion = moves.then_some(&self.pad.menu.osk_motion);
+            keyboard.draw(&mut ui, at_top, options.pad_glyphs, 1.0, motion);
             ui.finish();
             return;
         }

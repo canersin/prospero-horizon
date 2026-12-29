@@ -11,6 +11,8 @@ use crate::gamepad::{Button, MenuJob};
 use crate::hud_kit::hint::HintRow;
 use crate::pad_glyph::{Glyph, Glyphs};
 use crate::ui_theme::{self, Face, Ui, color};
+use crate::wobble::Wobble;
+use std::time::Instant;
 
 /// A label of the keyboard: the language table's, or the English text.
 fn tr(key: &str, english: &str) -> String {
@@ -235,6 +237,34 @@ fn wrap_hints(
 const STICK_PICK: f32 = 0.6;
 const STICK_REST: f32 = 0.3;
 
+/// The keyboard as it moves: it swings into its place, and the key in focus is a jelly (`wobble`).
+#[derive(Debug)]
+pub struct Motion {
+    opened: Instant,
+    key: Wobble,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            opened: Instant::now(),
+            key: Wobble::default(),
+        }
+    }
+}
+
+impl Motion {
+    pub fn press(&self) {
+        self.key.push();
+    }
+
+    /// How much of the way into its place is left, from 1 to a little past 0 and back.
+    fn left(&self) -> f32 {
+        let time = self.opened.elapsed().as_secs_f32() * 13.0;
+        (-time).exp() * time.cos()
+    }
+}
+
 /// The keyboard's state while open.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keyboard {
@@ -438,20 +468,31 @@ impl Keyboard {
         })
     }
 
-    /// Draw the keyboard across the bottom of the screen, or the top when
-    /// the field it types into is in the lower half.
-    pub fn draw(&self, ui: &mut Ui, at_top: bool, glyphs: Glyphs) {
-        const UNIT: f32 = 50.0;
-        const GAP: f32 = 6.0;
-        const KEY_H: f32 = 38.0;
+    /// Draw the keyboard across the bottom of the screen, or the top when the field it types into
+    /// is in the lower half, `scale` times its size. Without a `motion` it stands still.
+    pub fn draw(
+        &self,
+        ui: &mut Ui,
+        at_top: bool,
+        glyphs: Glyphs,
+        scale: f32,
+        motion: Option<&Motion>,
+    ) {
         const LABEL_PAD: f32 = 4.0;
-        let width = 10.0 * UNIT + 9.0 * GAP;
+        let [unit, gap, key_h] = [50.0, 6.0, 38.0].map(|side| side * scale);
+        let width = 10.0 * unit + 9.0 * gap;
         let hints = self.hint_lines(ui, glyphs, width);
         let line_h = HINT_LINE * ui_theme::small();
-        let keys_h = 5.0 * KEY_H + 4.0 * GAP;
+        let keys_h = 5.0 * key_h + 4.0 * gap;
         let height = PANEL_PAD + keys_h + HINT_GAP + hints.len() as f32 * line_h + PANEL_PAD;
         let x0 = ((ui.w - width) / 2.0).round();
         let y0 = if at_top { 16.0 } else { ui.h - height - 16.0 };
+        let out = if at_top {
+            -height - 16.0
+        } else {
+            height + 16.0
+        };
+        let y0 = y0 + motion.map_or(0.0, |motion| out * motion.left());
         ui.rounded(
             x0 - PANEL_PAD,
             y0 - PANEL_PAD,
@@ -468,12 +509,27 @@ impl Keyboard {
             ui_theme::radius_plate(),
             color::border(),
         );
+        if let Some(motion) = motion {
+            let (left, units) = Self::span(self.rows()[self.row], self.col);
+            let key = [
+                x0 + left * (unit + gap),
+                y0 + self.row as f32 * (key_h + gap),
+                units * unit + (units - 1.0) * gap,
+                key_h,
+            ];
+            // It goes with the keyboard: only what is within that is its own way.
+            let [x, y, w, h] = motion
+                .key
+                .towards([key[0] - x0, key[1] - y0, key[2], key[3]]);
+            let (x, y) = (x0 + x, y0 + y);
+            ui.rounded(x, y, w, h, ui_theme::radius(), color::accent());
+        }
         for (r, row) in self.rows().iter().enumerate() {
-            let y = y0 + r as f32 * (KEY_H + GAP);
+            let y = y0 + r as f32 * (key_h + gap);
             for (i, (key, units)) in row.iter().enumerate() {
                 let (left, _) = Self::span(row, i);
-                let x = x0 + left * (UNIT + GAP);
-                let w = units * UNIT + (units - 1.0) * GAP;
+                let x = x0 + left * (unit + gap);
+                let w = units * unit + (units - 1.0) * gap;
                 let focused = r == self.row && i == self.col;
                 let lit = matches!(key, Key::Shift) && (self.shift || self.caps)
                     || matches!(key, Key::Layer) && self.symbols;
@@ -484,7 +540,9 @@ impl Keyboard {
                 } else {
                     (color::raised(), color::text())
                 };
-                ui.rounded(x, y, w, KEY_H, ui_theme::radius(), plate);
+                if !focused || motion.is_none() {
+                    ui.rounded(x, y, w, key_h, ui_theme::radius(), plate);
+                }
                 let label = match key {
                     Key::Char(ch) => self.letter(*ch),
                     Key::Shift if self.caps => tr("horizon.osk.caps", "CAPS"),
@@ -498,12 +556,12 @@ impl Keyboard {
                 };
                 // Smaller when the label is wider than its key (a long translation).
                 let room = w - 2.0 * LABEL_PAD;
-                let size = ui.fit(Face::Medium, ui_theme::body(), &label, room);
+                let size = ui.fit(Face::Medium, ui_theme::body() * scale, &label, room);
                 let lw = ui.measure(Face::Medium, size, &label);
                 ui.text_line(
                     Face::Medium,
                     size,
-                    KEY_H,
+                    key_h,
                     x + ((w - lw) / 2.0).round(),
                     y,
                     ink,

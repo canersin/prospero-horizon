@@ -29,11 +29,11 @@ python3 tools/ps5/package.py
 `horizon-ps5-title` is the game without cpal and gilrs, which have no PS5 backend, and with Horizon's mod registry plugged
 in for the launcher. `system-allocator` drops
 mimalloc: a title's memory comes from the console's direct memory, which the platform layer's `malloc`
-hands out. The result is `dist/PPSA99264/` and its zip.
+hands out. The result is `dist/PPSA99364/` and its zip.
 
 ## Start it
 
-1. Install the `PPSA99264` folder with a homebrew loader that gives titles access to `/data`.
+1. Install the `PPSA99364` folder with a homebrew loader that gives titles access to `/data`.
 2. Start it, press *Download the game* and sign in ([Game files](#game-files)). Or prepare the resources on a PC from your own
    copy of the game ([native client](native-client.md)), and copy the prepared folder to `/data/horizon/resources`, so that
    `/data/horizon/resources/horizon-resources.json` exists (`/data/homebrew/horizon/resources` and
@@ -95,6 +95,17 @@ what has none. A world's is `horizon-view.png` in its folder, a frame the game k
 The choice becomes the game's `--game-dir` and `--name` (`game/runtime/launcher_ps5.rs`). The launcher's window, graphics device and
 event loop are gone before the game makes its own. While it is open, `ahead.rs` reads the files of a start, so that one after the
 console was off need not wait for the disk; `title.log` says how long that took. If it can't open, `title.log` says why and the first profile starts.
+
+## Artwork
+
+The landscape behind the title on the home screen and behind the launcher is this port's own: `tools/ps5/art/scene.cpp` makes its
+blocks, colours and light, with nothing of Minecraft's in it. `package.py` draws it at 3840x2160 the first time, and `dds.cpp` writes it as
+the console wants it, `sce_sys/pic0.dds` and `pic1.dds`: one level of BC7. After a change to the scene, make the two copies in the
+repository again: `crates/horizon-client/assets/horizon/console/background.jpg` (1920x1080) and `title/icon0.png` (512x512,
+`scene 1024 1024 160 icon.ppm icon`, halved).
+
+The home screen shows a still picture. In the launcher (`console_launcher/view.rs`) it wanders slowly, petals cross it, and what comes
+into focus grows for a moment, so the launcher draws 60 pictures a second while it is open.
 
 ## Packs and mods
 

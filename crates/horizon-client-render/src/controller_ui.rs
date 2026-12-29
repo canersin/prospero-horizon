@@ -72,6 +72,10 @@ pub enum Switch {
     BlockVibration,
     /// An Xbox One pad's impulse triggers buzz with its handles.
     ImpulseTriggers,
+    /// The on-screen keyboard and the console's launcher tick as they are used.
+    MenuVibration,
+    /// Their focus wobbles from place to place.
+    MenuMotion,
 }
 
 impl Switch {
@@ -79,12 +83,16 @@ impl Switch {
         match self {
             Switch::BlockVibration => "horizon.options.block_vibration",
             Switch::ImpulseTriggers => "horizon.options.impulse_triggers",
+            Switch::MenuVibration => "horizon.options.menu_vibration",
+            Switch::MenuMotion => "horizon.options.menu_motion",
         }
     }
     fn on(self, s: &Settings) -> bool {
         match self {
             Switch::BlockVibration => s.controller.block_vibration,
             Switch::ImpulseTriggers => s.controller.impulse_triggers,
+            Switch::MenuVibration => s.controller.menu_vibration,
+            Switch::MenuMotion => s.controller.menu_motion,
         }
     }
     fn toggle(self, s: &mut Settings) {
@@ -93,6 +101,8 @@ impl Switch {
             Switch::ImpulseTriggers => {
                 s.controller.impulse_triggers = !s.controller.impulse_triggers
             }
+            Switch::MenuVibration => s.controller.menu_vibration = !s.controller.menu_vibration,
+            Switch::MenuMotion => s.controller.menu_motion = !s.controller.menu_motion,
         }
     }
 }
@@ -378,6 +388,14 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             Switch::BlockVibration,
                             "A tick when you break a block and a short buzz when you split a stack, as in Bedrock.",
                         ),
+                        switch(
+                            Switch::MenuVibration,
+                            "A light tick for every key on the on-screen keyboard, and in the console's launcher.",
+                        ),
+                        switch(
+                            Switch::MenuMotion,
+                            "The on-screen keyboard slides in and its selection wobbles from key to key, as in the console's launcher.",
+                        ),
                         option(
                             Opt::PadAdaptiveTriggers,
                             "A DualSense's triggers push back on bows and tools.",
@@ -429,8 +447,7 @@ impl Item {
         match self {
             Item::Option(Opt::PadEnabled) => Some(c.enabled),
             Item::Option(Opt::PadVibration) => Some(c.vibration),
-            Item::Switch(Switch::BlockVibration) => Some(c.block_vibration),
-            Item::Switch(Switch::ImpulseTriggers) => Some(c.impulse_triggers),
+            Item::Switch(switch) => Some(switch.on(s)),
             Item::Option(Opt::PadPlayInBackground) => Some(c.play_in_background),
             Item::Option(Opt::PadAdaptiveTriggers) => Some(c.adaptive_triggers),
             Item::Option(Opt::PadFlickStick) => Some(c.flick_stick),
@@ -796,7 +813,12 @@ mod tests {
         ] {
             assert!(items.contains(&Item::Option(opt)), "{opt:?}");
         }
-        for setting in [Switch::BlockVibration, Switch::ImpulseTriggers] {
+        for setting in [
+            Switch::BlockVibration,
+            Switch::ImpulseTriggers,
+            Switch::MenuVibration,
+            Switch::MenuMotion,
+        ] {
             assert!(items.contains(&Item::Switch(setting)), "{setting:?}");
         }
     }
@@ -814,6 +836,12 @@ mod tests {
             ),
             (Item::Switch(Switch::ImpulseTriggers), |s: &Settings| {
                 s.controller.impulse_triggers
+            }),
+            (Item::Switch(Switch::MenuVibration), |s: &Settings| {
+                s.controller.menu_vibration
+            }),
+            (Item::Switch(Switch::MenuMotion), |s: &Settings| {
+                s.controller.menu_motion
             }),
         ] {
             let at = ui.point_at(&s, SIZE, item);

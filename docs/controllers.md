@@ -791,6 +791,8 @@ vibration:true
 adaptiveTriggers:true
 impulseTriggers:true
 blockVibration:true
+menuVibration:true
+menuMotion:true
 vibrationStrength:1
 impulseStrength:1
 lightbar:health
@@ -867,6 +869,10 @@ broken block's and the one when a stack splits, as Bedrock's own option does.
 When an older controller file has either `blockVibration:false` or
 `splitVibration:false`, the combined switch stays off. Its next save drops
 `splitVibration:`; players can then turn both ticks on with the one switch.
+**Keyboard Vibration** (`menuVibration:`) is the light tick for each key
+passed over and pressed on the on-screen keyboard, **Keyboard Animations**
+(`menuMotion:`) its slide in and the selection that wobbles from key to key;
+both are on by default and hold for the console's launcher too.
 Two sliders scale what reaches the pad: **Vibration Strength**
 (`vibrationStrength:`, 1 by default, 0.05 steps) multiplies the handles' level
 on every path, and **Impulse Trigger Strength** (`impulseStrength:`) does the

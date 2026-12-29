@@ -28,16 +28,20 @@ hesaplanmış sayı ve isim tabloları vardır.
 
 ## Kurulum
 
-1. **[`PPSA99264.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.3/PPSA99264.zip) dosyasını indirin** ve açın.
-2. İçindeki `PPSA99264` klasörünü konsolda `/data/homebrew/` içine **kopyalayın**: `/data/homebrew/PPSA99264/eboot.bin` yerinde olmalı.
+1. **[`PPSA99364.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.4/PPSA99364.zip) dosyasını indirin** ve açın.
+2. İçindeki `PPSA99364` klasörünü konsolda `/data/homebrew/` içine **kopyalayın**: `/data/homebrew/PPSA99364/eboot.bin` yerinde olmalı.
 3. Ana ekrandan **Prospero Horizon'u açın** ve **Oyunu indir**'e basın. İlk seferde [giriş yapmanızı](#microsoft-ile-giriş) ister, sonra
    kendiliğinden devam eder.
 4. **Oynayın.** Denenen konsolda indirme yaklaşık 3 dakika, dosyaları hazırlama yaklaşık 10 saniye sürdü. Bu yalnızca bir kez yapılır.
 
 Oyunu kapattığınız ya da bağlantı koptuğu için yarım kalan indirme, bir dahaki sefere kaldığı yerden devam eder.
 
-**Güncellemek için** yalnızca `/data/homebrew/PPSA99264` klasörünü değiştirin. Dünyalar, ayarlar ve oyun dosyaları `/data/horizon`
-içindedir, yerinde kalır.
+**Güncellemek için** oyunu kapatıp yalnızca `/data/homebrew/PPSA99364` klasörünü değiştirin. Dünyalar, ayarlar ve oyun dosyaları
+`/data/horizon` içindedir, yerinde kalır.
+
+**`v0.1.0-alpha.3` ya da daha eski sürümden geçiyorsanız**: oyunun kimliği değişti, bu yüzden yeni sürüm eskisinin yanına kurulur.
+Dünyalarınızı, hesaplarınızı ve oyun dosyalarınızı kendisi bulur. Çalıştığını görünce eski `PPSA99264` klasörünü silin; oyun dosyalarını
+onun `resources` klasöründe tutuyorsanız önce o klasörü `/data/horizon/resources` olarak taşıyın.
 
 <details>
 <summary>Konsolda internet yoksa ya da oyun dosyalarını zaten kopyaladıysanız</summary>
@@ -74,7 +78,8 @@ hesabınıza giriş anahtarları durur.
 - Ses: televizyonda ve kola takılan kulaklıkta
 - DualSense, USB kablosuyla Xbox kolu, USB klavye ve fare
 - Bölünmüş ekran: dünyaya girin, ikinci kolda bir tuşa basın. Her oyuncuya ayrı bir konsol kullanıcısı gerekir
-- Kolla kullanılan launcher: oyuncu profilleri, dünyalar ve skinler
+- Kolla kullanılan animasyonlu launcher: oyuncu profilleri, dünyalar ve skinler
+- Hareketli ve hafif titreşimli ekran klavyesi; ikisi de kol ayarlarından kapatılabilir
 - Launcher'dan bulunup açılan kaynak paketleri, shader paketleri ve Horizon'un WebAssembly modları
 - Microsoft ile giriş
 - Online moddaki sunucularda çok oyunculu oyun; hypixel.net'te denendi. Bu resmi istemci değildir ve bir sunucu buna izin vermeyebilir:

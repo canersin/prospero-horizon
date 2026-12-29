@@ -20,10 +20,6 @@ const MAX_BYTES: u64 = 8 << 20;
 const LARGE: u32 = 1024;
 const SMALL: u32 = 256;
 
-/// The title screen's surroundings, where the sky is in them.
-pub const PANORAMA: Art = Art::Game("gui/title/background/panorama_0");
-/// How much lighter it is here ([`light`]).
-const LIT: f32 = 0.62;
 /// How light a world's picture is at least on the whole, and the most that is done for it.
 const DAY: f32 = 0.33;
 const DARKEST: f32 = 0.42;
@@ -31,6 +27,8 @@ const DARKEST: f32 = 0.42;
 /// Where a picture is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Art {
+    /// The launcher's own landscape, behind everything (docs/ps5.md, "Artwork").
+    Scene,
     /// A texture of the game, by its name below `textures`.
     Game(&'static str),
     File(PathBuf),
@@ -103,6 +101,7 @@ impl Gallery {
 
 fn read(art: &Art, game: Option<&ResourceSource>) -> Option<Arc<Picture>> {
     let bytes = match art {
+        Art::Scene => include_bytes!("../../assets/horizon/console/background.jpg").to_vec(),
         Art::Game(name) => game?
             .read(&format!("assets/minecraft/textures/{name}.png"))
             .ok()?,
@@ -129,18 +128,14 @@ fn read(art: &Art, game: Option<&ResourceSource>) -> Option<Arc<Picture>> {
         }
     };
     let (w, h, mut rgba) = decode_image_bytes(&bytes).ok()?;
-    match art {
-        // Made to stand behind white words: as a room to be in it is dark.
-        &PANORAMA => light(&mut rgba, LIT),
-        Art::File(_) => {
-            let power = daylight(&rgba);
-            light(&mut rgba, power);
-        }
-        _ => {}
+    if let Art::File(_) = art {
+        let power = daylight(&rgba);
+        light(&mut rgba, power);
     }
     // The game's blocks and items are pixels, and stay so.
     let blur = w > 32;
     let most = match art {
+        Art::Scene => w,
         Art::Game(_) | Art::File(_) => LARGE,
         _ => SMALL,
     };

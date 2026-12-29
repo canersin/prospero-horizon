@@ -2,8 +2,10 @@
 //! pad's: the D-pad and the left stick are the arrows, and the confirm and back buttons Enter and Escape.
 use super::super::{event_loop::EventLoopCtl, loading_screen::Loading};
 #[cfg(target_vendor = "ps5")]
-use horizon_client::gamepad::GlyphStyle;
+use horizon_client::console_launcher::Feel;
 use horizon_client::gamepad::{Button, PadState};
+#[cfg(target_vendor = "ps5")]
+use horizon_client::gamepad::{GlyphStyle, Rumble};
 #[cfg(target_vendor = "ps5")]
 use std::time::{Duration, Instant};
 use winit::keyboard::KeyCode;
@@ -69,6 +71,7 @@ impl LauncherPads {
     /// The buttons pressed since the last call; the left stick is the D-pad too.
     pub(in crate::game) fn pressed(&mut self) -> Vec<Button> {
         let mut state = self.pads.read();
+        self.pads.buzz_on();
         let [x, y] = state.left;
         let tilted = [
             (Button::DPadUp, y > ARROW),
@@ -93,6 +96,20 @@ impl LauncherPads {
             pressed.extend(arrows.into_iter().filter(|b| state.held(*b)));
         }
         pressed
+    }
+
+    /// A press in the hands: light enough to go on with.
+    pub(in crate::game) fn feel(&mut self, feel: Feel, strength: f32) {
+        let steps = match feel {
+            Feel::Step => Rumble::KeyStep.shape(),
+            Feel::Press => Rumble::KeyPress.shape(),
+            Feel::Refused => Rumble::Refused.shape(),
+        };
+        self.pads.buzz(&steps, strength, 0.0);
+    }
+
+    pub(in crate::game) fn still(&mut self) {
+        self.pads.release_hardware();
     }
 
     pub(in crate::game) fn style(&self) -> GlyphStyle {

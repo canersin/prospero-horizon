@@ -808,6 +808,11 @@ pub struct PadSettings {
     /// A broken block ticks the pad and splitting a stack buzzes, as in Bedrock
     /// (docs/controllers.md).
     pub block_vibration: bool,
+    /// A light tick for each key passed over and pressed on the on-screen keyboard, and in the
+    /// console's launcher.
+    pub menu_vibration: bool,
+    /// Those move: the focus wobbles from key to key.
+    pub menu_motion: bool,
     /// How hard the handles buzz, 0..1: the player's own strength (docs/controllers.md
     /// "Rumble").
     pub vibration_strength: f32,
@@ -873,6 +878,8 @@ impl Default for PadSettings {
             adaptive_triggers: true,
             impulse_triggers: true,
             block_vibration: true,
+            menu_vibration: true,
+            menu_motion: true,
             vibration_strength: 1.0,
             impulse_strength: 1.0,
             lightbar: Lightbar::Health,
@@ -949,6 +956,8 @@ impl PadSettings {
                 "adaptiveTriggers" => s.adaptive_triggers = flag(s.adaptive_triggers),
                 "impulseTriggers" => s.impulse_triggers = flag(s.impulse_triggers),
                 "blockVibration" => s.block_vibration = flag(s.block_vibration),
+                "menuVibration" => s.menu_vibration = flag(s.menu_vibration),
+                "menuMotion" => s.menu_motion = flag(s.menu_motion),
                 "splitVibration" => legacy_split_vibration = flag(legacy_split_vibration),
                 "vibrationStrength" => s.vibration_strength = unit(s.vibration_strength),
                 "impulseStrength" => s.impulse_strength = unit(s.impulse_strength),
@@ -1094,6 +1103,11 @@ impl PadSettings {
             bool_text(self.nintendo_letters),
             self.keyboard.name(),
         );
+        text.push_str(&format!(
+            "menuVibration:{}\nmenuMotion:{}\n",
+            bool_text(self.menu_vibration),
+            bool_text(self.menu_motion),
+        ));
         text.push_str(&format!(
             "flickStick:{}\nflickStickSensitivity:{}\n",
             bool_text(self.flick_stick),
@@ -1849,6 +1863,12 @@ pub enum Rumble {
     RadialWrap,
     /// A release ran nothing after something had been selected: a soft buzz.
     RadialNothing,
+    /// The on-screen keyboard's focus went to another key: a light tick.
+    KeyStep,
+    /// A key of it was pressed.
+    KeyPress,
+    /// The console's launcher couldn't do it: two buzzes.
+    Refused,
 }
 impl From<crate::input_source::Feedback> for Rumble {
     fn from(event: crate::input_source::Feedback) -> Self {
@@ -1908,6 +1928,9 @@ impl Rumble {
             Rumble::RadialPage => "radial_page",
             Rumble::RadialWrap => "radial_wrap",
             Rumble::RadialNothing => "radial_nothing",
+            Rumble::KeyStep => "key_step",
+            Rumble::KeyPress => "key_press",
+            Rumble::Refused => "refused",
         }
     }
     /// The pulse, or `None` when it is too faint to feel.
@@ -1947,6 +1970,25 @@ impl Rumble {
             Rumble::RadialSlot => Some(RADIAL_TICK),
             Rumble::RadialPage | Rumble::RadialWrap => Some(RADIAL_PAGE_TICK),
             Rumble::RadialNothing => Some(RADIAL_NOTHING),
+            // One for every key passed over: only just there.
+            Rumble::KeyStep => Some(Pulse {
+                strong: 0.0,
+                weak: 0.28,
+                triggers: [0.0, 0.0],
+                millis: 35,
+            }),
+            Rumble::KeyPress => Some(Pulse {
+                strong: 0.35,
+                weak: 0.43,
+                triggers: [0.0, 0.0],
+                millis: 60,
+            }),
+            Rumble::Refused => Some(Pulse {
+                strong: 0.35,
+                weak: 0.24,
+                triggers: [0.0, 0.0],
+                millis: 190,
+            }),
             Rumble::Totem => Some(Pulse {
                 strong: 0.7,
                 weak: 0.7,
@@ -1983,7 +2025,10 @@ impl Rumble {
             Rumble::RadialSlot
             | Rumble::RadialPage
             | Rumble::RadialWrap
-            | Rumble::RadialNothing => vec![p],
+            | Rumble::RadialNothing
+            | Rumble::KeyStep
+            | Rumble::KeyPress => vec![p],
+            Rumble::Refused => vec![step(1.0, 60), step(0.0, 70), step(1.0, 60)],
             Rumble::Hurt(_) => {
                 // The hit holds at full strength long enough to feel in all four motors, then
                 // dies away.

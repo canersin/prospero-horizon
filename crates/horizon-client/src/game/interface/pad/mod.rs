@@ -1088,6 +1088,7 @@ impl Game<'_> {
         // covers the split's buzz too: both are the same Bedrock-like feedback.
         match rumble {
             Rumble::BlockBroken | Rumble::ItemStackSplit if !settings.block_vibration => return,
+            Rumble::KeyStep | Rumble::KeyPress if !settings.menu_vibration => return,
             _ => {}
         }
         let Some(pulse) = rumble.pulse() else {

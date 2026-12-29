@@ -27,15 +27,19 @@ of numbers and names worked out from the game.
 
 ## Install
 
-1. **Download [`PPSA99264.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.3/PPSA99264.zip)** and unpack it.
-2. **Copy** the folder `PPSA99264` to `/data/homebrew/` on the console, so that `/data/homebrew/PPSA99264/eboot.bin` exists.
+1. **Download [`PPSA99364.zip`](https://github.com/canersin/prospero-horizon/releases/download/v0.1.0-alpha.4/PPSA99364.zip)** and unpack it.
+2. **Copy** the folder `PPSA99364` to `/data/homebrew/` on the console, so that `/data/homebrew/PPSA99364/eboot.bin` exists.
 3. **Start Prospero Horizon** from the home screen and press **Download the game**. The first time it asks you to
    [sign in](#signing-in-with-microsoft), then goes on by itself.
 4. **Play.** On the console it was tried on, the download took about 3 minutes and preparing the files about 10 seconds. This is needed once.
 
 A download that stops, because you closed the title or the connection went, goes on where it was the next time.
 
-**To update**, replace `/data/homebrew/PPSA99264`. Worlds, settings and game files are in `/data/horizon` and stay.
+**To update**, close the game and replace `/data/homebrew/PPSA99364`. Worlds, settings and game files are in `/data/horizon` and stay.
+
+**From `v0.1.0-alpha.3` or older**: the title ID is new, so this version installs beside the old one. It finds your worlds, accounts and
+game files by itself. When it works, delete the old `PPSA99264`; if you kept game files in its `resources` folder, move that folder to
+`/data/horizon/resources` first.
 
 <details>
 <summary>Without internet on the console, or if you already copied the game files</summary>
@@ -70,7 +74,8 @@ and `title.log`. **Never post anything from `/data/horizon/accounts`**: it holds
 - Sound, on the television and on headphones plugged into the controller
 - DualSense, Xbox controllers on a USB cable, USB keyboards and mice
 - Local splitscreen: enter a world, then press a button on the second controller. Each player needs a console user of their own
-- A launcher for the controller, with player profiles, worlds and skins
+- An animated launcher for the controller, with player profiles, worlds and skins
+- An on-screen keyboard that moves and ticks in the hands, each of which the controller options turn off
 - Resource packs, shader packs and Horizon's WebAssembly mods, found and turned on in the launcher
 - Signing in with Microsoft
 - Multiplayer on online-mode servers, tried on hypixel.net. This is not the official client, and a server may not allow it: play by

@@ -1,7 +1,8 @@
 //! The launcher of a console title, where the game is all that starts (docs/ps5.md, "Profiles"): a screen
 //! before the game to choose who plays. It keeps the profiles ([`profiles`]) and is drawn in Horizon's
 //! design language. Every button does something here, so it works with a controller alone.
-use crate::gamepad::{Button, MenuJob};
+use crate::gamepad::{Button, MenuJob, PadSettings};
+use crate::hud::pictures::Picture;
 use crate::lang;
 use crate::multiplayer;
 use crate::no_resources::wrap;
@@ -14,7 +15,7 @@ use horizon_protocol::servers::{self, ServerEntry};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Weak};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 pub mod accounts;
 pub mod ahead;
@@ -22,6 +23,7 @@ mod gallery;
 pub mod game_files;
 mod looks;
 mod microsoft;
+mod motion;
 pub mod profiles;
 mod qr;
 mod shelf;
@@ -31,6 +33,8 @@ use gallery::{Art, Gallery};
 use game_files::{Missing, Mojang};
 use looks::Look;
 use microsoft::{Code, Refusal, Services};
+pub use motion::Feel;
+use motion::Motion;
 use profiles::Profile;
 use shelf::{Item, Kind, Offer};
 use view::{Area, Spot};
@@ -45,6 +49,8 @@ const COLUMNS: usize = 8;
 const STEP: u64 = 100_000;
 /// The same for the game's files, which are many times a pack.
 const GAME_STEP: u64 = 1_000_000;
+/// The least time between two pictures of what moves: less than a screen's 60th, which the loop would miss.
+const FRAME: Duration = Duration::from_millis(12);
 /// How many letters a search or a server's address has.
 const WORDS_MAX: usize = 100;
 /// A player name's length (`split_profiles::valid_name`).
@@ -188,6 +194,11 @@ pub struct Launcher {
     missing: Option<Missing>,
     mojang: Result<Mojang, String>,
     gallery: Gallery,
+    shades: [Arc<Picture>; 2],
+    motion: Motion,
+    /// How the shown profile wants its controller, from its game's own options.
+    pad: PadSettings,
+    drawn: Instant,
     /// What a pointer can press, as last drawn.
     spots: Vec<(Area, Spot)>,
 }
@@ -248,6 +259,11 @@ pub fn wear(profile: &Profile) {
     looks::start(&profile.folder);
 }
 
+fn pad_settings(profile: &Profile) -> PadSettings {
+    let text = std::fs::read_to_string(profile.folder.join(crate::gamepad::FILE));
+    PadSettings::parse(&text.unwrap_or_default())
+}
+
 impl Launcher {
     /// `game` is where the game's own textures are.
     pub fn new(home: PathBuf, game: Option<ResourceSource>) -> std::io::Result<Self> {
@@ -266,6 +282,10 @@ impl Launcher {
             searched: None,
             goal: None,
             gallery: Gallery::new(game.clone()),
+            shades: view::shades(),
+            motion: Motion::new(),
+            pad: PadSettings::default(),
+            drawn: Instant::now(),
             game,
             missing: None,
             mojang: Mojang::pinned(),
@@ -297,8 +317,14 @@ impl Launcher {
     /// What was read or said since. Whether the screen changed, and the profile to play once it is ready.
     pub fn tick(&mut self) -> (bool, Option<Profile>) {
         let pictures = self.gallery.arrived();
+        let refused = self.refused.is_some();
         let (changed, chosen) = self.listen();
-        (pictures || changed, chosen)
+        if changed && !refused && self.refused.is_some() {
+            self.motion.feel(Feel::Refused);
+        }
+        // The landscape is never still.
+        let moving = self.drawn.elapsed() >= FRAME;
+        (pictures || changed || moving, chosen)
     }
 
     fn listen(&mut self) -> (bool, Option<Profile>) {
@@ -502,6 +528,7 @@ impl Launcher {
             .map(|profile| self.read_has(profile))
             .collect();
         self.place = focus.and_then(|name| self.place_of(name)).unwrap_or(0);
+        self.pad = (self.profiles.get(self.place)).map_or_else(PadSettings::default, pad_settings);
         self.focus = 0;
         self.page = Page::Home;
         Ok(())
@@ -517,6 +544,10 @@ impl Launcher {
     }
 
     fn open(&mut self, page: Page) {
+        // The same page with something else on it stays where it is.
+        if std::mem::discriminant(&page) != std::mem::discriminant(&self.page) {
+            self.motion.open();
+        }
         self.page = page;
         self.focus = 0;
         self.refused = None;
@@ -539,6 +570,7 @@ impl Launcher {
     fn show_home(&mut self, profile: &Profile, from: Go) {
         self.open(Page::Home);
         self.place = self.place_of(&profile.name).unwrap_or(0);
+        self.pad = pad_settings(profile);
         let read = self.read_has(profile);
         if let Some(has) = self.has.get_mut(self.place) {
             *has = read;
@@ -653,6 +685,43 @@ impl Launcher {
 
     /// A button pressed. The profile to play, once one is chosen.
     pub fn button(&mut self, button: Button) -> Option<Profile> {
+        let before = (self.page.clone(), self.focus, self.place);
+        let refused = self.refused.clone();
+        let words = self.words().map(str::to_owned);
+        let chosen = self.pressed(button);
+        let after = (&self.page, self.focus, self.place);
+        if self.refused.is_some() && self.refused != refused {
+            self.motion.feel(Feel::Refused);
+        } else if chosen.is_none() && after == (&before.0, before.1, before.2) {
+            // An edge: nothing to feel.
+        } else {
+            // On the keyboard only a letter changes anything.
+            let moved = self.typing() && words.as_deref() == self.words();
+            let done = chosen.is_some() || (before.0 != self.page && !moved);
+            self.motion
+                .feel(if done { Feel::Press } else { Feel::Step });
+        }
+        chosen
+    }
+
+    /// What the last press or answer feels like in the hands, once, and how strong the player wants it.
+    pub fn felt(&mut self) -> Option<(Feel, f32)> {
+        let feel = self.motion.felt()?;
+        let wanted = self.pad.vibration && self.pad.menu_vibration;
+        wanted.then_some((feel, self.pad.vibration_strength))
+    }
+
+    fn words(&self) -> Option<&str> {
+        match &self.page {
+            Page::Name(_, words, _)
+            | Page::Address(_, words, _)
+            | Page::FindSkin(_, words, _)
+            | Page::Find(_, _, words, _) => Some(words),
+            _ => None,
+        }
+    }
+
+    fn pressed(&mut self, button: Button) -> Option<Profile> {
         if let Page::Name(_, _, keyboard)
         | Page::Address(_, _, keyboard)
         | Page::FindSkin(_, _, keyboard)
@@ -737,6 +806,11 @@ impl Launcher {
     }
 
     fn show_place(&mut self, place: usize) {
+        self.motion.open();
+        self.pad = self
+            .profiles
+            .get(place)
+            .map_or_else(PadSettings::default, pad_settings);
         self.open(Page::Home);
         self.place = place;
     }

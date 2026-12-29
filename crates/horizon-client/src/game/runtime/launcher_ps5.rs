@@ -157,7 +157,11 @@ impl Start {
     }
 
     fn done(&mut self, event_loop: &ActiveEventLoop, chosen: Option<Profile>) {
+        if let Some((feel, strength)) = self.launcher.felt() {
+            self.pads.feel(feel, strength);
+        }
         if chosen.is_some() {
+            self.pads.still();
             self.chosen = chosen;
             event_loop.exit();
         }

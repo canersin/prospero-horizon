@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the title from a linked game: tools/ps5/package.py [PROFILE [RESOURCES]] (docs/ps5.md).
 
-Writes dist/PPSA99264/, the folder a homebrew loader installs, and dist/PPSA99264.zip. With RESOURCES, a
+Writes dist/PPSA99364/, the folder a homebrew loader installs, and dist/PPSA99364.zip. With RESOURCES, a
 prepared resources folder, the title has the game's files in it: Mojang's, so for your own console only. Takes the same
 PS5_VULKAN and PS5_PAYLOAD_SDK as cargo.py.
 """
@@ -10,12 +10,27 @@ import json
 import shutil
 import sys
 import zipfile
+from pathlib import Path
 
 from link import GRAPHICS, HERE, LOADED, MODULES, SDK, VULKAN, WORK, run
 
 ROOT = HERE.parents[1]
 # The versions and container a homebrew loader accepts: PS5_Vulkan's docs/PLATFORM_NOTES.md.
 MODULE_SDK, COMPANION_SDK, MAGIC = "0x02000009", "0x08050001", "0x1D3D154F"
+
+
+def landscape() -> Path:
+    """The title's background, drawn once: it takes some minutes of all cores."""
+    art = HERE / "art"
+    made = WORK / "landscape.dds"
+    if made.is_file() and made.stat().st_mtime > max(file.stat().st_mtime for file in art.iterdir()):
+        return made
+    WORK.mkdir(parents=True, exist_ok=True)
+    for name in ("scene", "dds"):
+        run("g++", "-O3", "-march=native", "-fopenmp", "-ffast-math", art / f"{name}.cpp", "-o", WORK / name)
+    run(WORK / "scene", 3840, 2160, 64, WORK / "landscape.ppm")
+    run(WORK / "dds", WORK / "landscape.ppm", made)
+    return made
 
 
 def main() -> None:
@@ -47,6 +62,9 @@ def main() -> None:
     shutil.copy(loader_shim, title / "sce_module")
     for name in ("param.json", "icon0.png"):
         shutil.copy(HERE / "title" / name, title / "sce_sys")
+    # Behind the title on the home screen, and while it starts.
+    for name in ("pic0.dds", "pic1.dds"):
+        shutil.copy(landscape(), title / "sce_sys" / name)
 
     # A title linked with PS5_Vulkan and the payload SDK is distributed under the GPL (docs/ps5.md).
     for name in ("LICENSES/GPL-3.0.txt", "THIRD_PARTY_NOTICES.md"):

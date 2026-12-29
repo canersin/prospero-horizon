@@ -188,6 +188,25 @@ impl Pads {
         state
     }
 
+    /// Play `steps` one after the other, at the player's strengths.
+    pub(super) fn buzz(&mut self, steps: &[Pulse], vibration: f32, impulse: f32) {
+        let level = |strength: f32| (strength.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let mut end = Instant::now();
+        let steps = steps.iter().map(|step| {
+            let step = step.scaled(vibration, impulse);
+            end += Duration::from_millis(u64::from(step.millis));
+            ([level(step.strong), level(step.weak)], end)
+        });
+        self.devices.rumble = steps.collect();
+    }
+
+    pub(super) fn buzz_on(&mut self) {
+        let motors = self.devices.motors();
+        if let Some(id) = self.devices.active {
+            self.devices.reader.vibrate(id, motors);
+        }
+    }
+
     /// `active` plays from now on.
     fn connection(&mut self, active: Option<PadId>) {
         self.devices.stop();
@@ -397,17 +416,7 @@ impl Game<'_> {
     pub(super) fn pad_vibrate(&mut self, rumble: Rumble, _: Pulse) {
         let settings = &self.settings.controller;
         let (vibration, impulse) = (settings.vibration_strength, settings.impulse_strength);
-        let level = |strength: f32| (strength.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let mut end = Instant::now();
-        self.pad.devices.rumble = rumble
-            .shape()
-            .into_iter()
-            .map(|step| {
-                let step = step.scaled(vibration, impulse);
-                end += Duration::from_millis(u64::from(step.millis));
-                ([level(step.strong), level(step.weak)], end)
-            })
-            .collect();
+        self.pad.buzz(&rumble.shape(), vibration, impulse);
     }
 
     pub(super) fn pad_devices_status(&self) -> Value {

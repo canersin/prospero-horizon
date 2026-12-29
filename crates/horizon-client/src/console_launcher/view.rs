@@ -1,28 +1,37 @@
 //! What the launcher shows. Drawing notes where each thing a pointer can press is, so a click lands on what
 //! was seen.
-use super::gallery::PANORAMA;
+use super::motion::Slot;
 use super::*;
-use crate::hud::pictures::Picture;
+use crate::hud::{TextureFlags, pictures::Picture};
+use crate::wobble::Wobble;
+use std::time::Instant;
 
-const GUTTER: f32 = 80.0;
-const TOP: f32 = 40.0;
+const GUTTER: f32 = 72.0;
+const TOP: f32 = 36.0;
 const TITLE: f32 = 52.0;
 const LINE: f32 = 24.0;
 const GAP: f32 = 24.0;
 const ROW: f32 = 64.0;
 /// A row's picture.
 const THUMB: f32 = 44.0;
-/// The home page's name, large buttons, and tiles with the words below their pictures.
-const HERO: f32 = 44.0;
+/// The home page's name, large buttons, and tiles.
+const HERO: f32 = 60.0;
 const LARGE: f32 = 52.0;
-const TILE: f32 = 184.0;
-const WORDS: f32 = 68.0;
+const TILE: f32 = 128.0;
+/// A tile's picture, and the edge around what is in it.
+const ICON: f32 = 48.0;
+const EDGE: f32 = 16.0;
 /// Between the home page's plates.
-const APART: f32 = 16.0;
+const APART: f32 = 14.0;
 /// The plate of the player's skin.
-const FIGURE: f32 = 232.0;
+const FIGURE: [f32; 2] = [188.0, 316.0];
 /// A skin to choose, its name included.
 const SKIN: f32 = 196.0;
+const PETALS: usize = 36;
+/// How much larger the keyboard is than in the game, which it covers.
+const KEYS: f32 = 1.2;
+/// How wide the home page's words are at most.
+const SAID: f32 = 560.0;
 /// The ring around what is in focus.
 const RING: f32 = 3.0;
 const PILL: f32 = 40.0;
@@ -33,11 +42,15 @@ const FACE: f32 = 22.0;
 const INDENT: f32 = 76.0;
 /// The part of the page its list has, beside what is in focus.
 const LIST: f32 = 0.6;
-/// The page's colour over the picture behind it: the more there is to read, the more of it.
-const VEIL: f32 = 0.1;
-const VEIL_PAGE: f32 = 0.5;
-/// And under the words on it.
-const PLATE: f32 = 0.6;
+/// The page's colour over the picture behind it, where there is a list to read.
+const VEIL: f32 = 0.56;
+/// Where the home page's words and tiles stand, as dark as this from the left, the bottom and the top.
+const SHADES: [f32; 3] = [0.66, 0.86, 0.5];
+/// And under the words on a plate.
+const PLATE: f32 = 0.56;
+/// How much larger what is in focus is, and how far up a page comes.
+const GROWN: f32 = 4.0;
+const RISE: f32 = 22.0;
 const WHOLE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const CLEAR: u32 = u32::MAX;
 /// A picture of a button, its clear edge included.
@@ -86,11 +99,50 @@ fn paragraph(ui: &mut Ui, x: f32, mut y: f32, width: f32, most: usize, text: &st
     y
 }
 
+/// From the left and from the bottom into nothing, for words over a picture without a plate.
+pub(super) fn shades() -> [Arc<Picture>; 2] {
+    const STEPS: u32 = 256;
+    let ramp = |at: u32| {
+        let part = at as f32 / (STEPS - 1) as f32;
+        [
+            255,
+            255,
+            255,
+            (part * part * (3.0 - 2.0 * part) * 255.0) as u8,
+        ]
+    };
+    let flags = TextureFlags {
+        blur: true,
+        clamp: true,
+    };
+    let across = (0..STEPS).rev().flat_map(ramp).collect();
+    let down = (0..STEPS).flat_map(ramp).collect();
+    [
+        Picture::new(STEPS, 1, across, flags),
+        Picture::new(1, STEPS, down, flags),
+    ]
+}
+
 /// A plate for words over a picture.
 fn plate(ui: &mut Ui, [x, y, w, h]: Area) {
     let ink = color::with_alpha(color::bg(), PLATE);
     ui.rounded(x, y, w, h, ui_theme::radius_plate(), ink);
     ui.rounded(x, y, w, h, ui_theme::radius_plate(), color::raised());
+}
+
+/// The same, or in focus a lighter one with a ring around it.
+fn glass(ui: &mut Ui, area: Area, focused: bool) {
+    if !focused {
+        return plate(ui, area);
+    }
+    let [x, y, w, h] = area;
+    ring(ui, area);
+    ui.rounded(x, y, w, h, ui_theme::radius_plate(), color::bg());
+    ui.rounded(x, y, w, h, ui_theme::radius_plate(), color::hover());
+}
+
+fn larger([x, y, w, h]: Area, by: f32) -> Area {
+    [x - by, y - by, w + 2.0 * by, h + 2.0 * by]
 }
 
 fn ring(ui: &mut Ui, [x, y, w, h]: Area) {
@@ -116,6 +168,40 @@ fn cover(ui: &mut Ui, picture: &Arc<Picture>, area: Area, radius: f32) {
     ui.picture(picture, area, part, radius, CLEAR);
 }
 
+/// The landscape over the whole screen, a little larger than it, wandering slowly.
+fn drift(ui: &mut Ui, scene: &Arc<Picture>, time: f32, whole: f32) {
+    let around = |seconds: f32| (time / seconds * std::f32::consts::TAU).sin();
+    let seen = 1.0 / 1.07;
+    let left = (1.0 - seen) / 2.0 * (1.0 + 0.95 * around(96.0));
+    let top = (1.0 - seen) / 2.0 * (1.0 + 0.8 * around(74.0));
+    let all = [0.0, 0.0, ui.w, ui.h];
+    ui.picture(
+        scene,
+        all,
+        [left, top, left + seen, top + seen],
+        0.0,
+        color::with_alpha(CLEAR, whole),
+    );
+}
+
+/// Petals of its trees on the wind, each on a way of its own.
+fn petals(ui: &mut Ui, time: f32) {
+    for i in 0..PETALS {
+        // Parts of the golden ratio: spread out, and never in step.
+        let own = |by: f32| (i as f32 * by).fract();
+        let (size, sway) = (4.0 + 5.0 * own(0.618), own(0.414) * std::f32::consts::TAU);
+        let speed = 0.010 + 0.003 * size;
+        let across = (own(0.755) + time * speed).fract();
+        let down = (own(0.570) + time * speed * 0.7).fract();
+        let x = ui.w * (1.04 - 1.08 * across);
+        let y = ui.h * (1.08 * down - 0.04) + 14.0 * (time * 0.9 + sway).sin();
+        // As it turns it is seen from its edge.
+        let turned = 0.35 + 0.65 * (time * 1.7 + sway).cos().abs();
+        let ink = color::with_alpha(color::hex(0xe79ac4, 255), 0.35 + 0.4 * own(0.301));
+        ui.rounded(x, y, size, size * turned, 0.0, ink);
+    }
+}
+
 /// A piece of a skin, `[u, v, w, h]` in its pixels, over `area`.
 fn piece(ui: &mut Ui, skin: &Arc<Picture>, area: Area, [u, v, w, h]: [f32; 4]) {
     let part = [u, v, u + w, v + h].map(|at| at / 64.0);
@@ -127,8 +213,15 @@ fn face(ui: &mut Ui, skin: &Arc<Picture>, x: f32, y: f32, size: f32) {
     piece(ui, skin, [x, y, size, size], [40.0, 8.0, 8.0, 8.0]);
 }
 
-/// The player from the front, `height` tall around `middle`: each part, then what is worn over it.
-fn figure(ui: &mut Ui, skin: &Arc<Picture>, slim: bool, middle: f32, y: f32, height: f32) {
+/// The player from the front, `height` tall around `middle`: each part, then what is worn over it. A `breath`
+/// lets the head and the arms down a little, 0 to 1.
+fn figure(
+    ui: &mut Ui,
+    skin: &Arc<Picture>,
+    slim: bool,
+    [middle, y, height]: [f32; 3],
+    breath: f32,
+) {
     let unit = height / 32.0;
     let arm = if slim { 3.0 } else { 4.0 };
     // Where it is on the player, where in the skin, and where what is over it.
@@ -141,7 +234,12 @@ fn figure(ui: &mut Ui, skin: &Arc<Picture>, slim: bool, middle: f32, y: f32, hei
         ([0.0, 20.0, 4.0, 12.0], [20.0, 52.0], [4.0, 52.0]),
     ];
     for over in [false, true] {
-        for ([x, down, w, h], under, above) in parts {
+        for (i, ([x, down, w, h], under, above)) in parts.into_iter().enumerate() {
+            let down = if matches!(i, 0 | 2 | 3) {
+                down + 0.4 * breath
+            } else {
+                down
+            };
             let [u, v] = if over { above } else { under };
             let out = if over { 0.25 } else { 0.0 };
             let area = [x - out, down - out, w + 2.0 * out, h + 2.0 * out].map(|side| side * unit);
@@ -151,15 +249,18 @@ fn figure(ui: &mut Ui, skin: &Arc<Picture>, slim: bool, middle: f32, y: f32, hei
     }
 }
 
-/// The design system's switch.
-fn switch(ui: &mut Ui, right: f32, middle: f32, on: bool) {
-    let plate = if on { color::accent() } else { color::hover() };
-    ui.rounded(right - 36.0, middle - 10.0, 36.0, 20.0, 10.0, plate);
-    let (knob, ink) = match on {
-        true => (right - 18.0, color::on_accent()),
-        false => (right - 34.0, color::text()),
+/// Where the knob of the design system's switch is from its left, on or off.
+fn switch(on: bool) -> Area {
+    [if on { 18.0 } else { 2.0 }, 0.0, 16.0, 16.0]
+}
+
+fn draw_switch(ui: &mut Ui, right: f32, middle: f32, on: bool, knob: f32) {
+    let (plate, ink) = match on {
+        true => (color::accent(), color::on_accent()),
+        false => (color::hover(), color::text()),
     };
-    ui.rounded(knob, middle - 8.0, 16.0, 16.0, 8.0, ink);
+    ui.rounded(right - 36.0, middle - 10.0, 36.0, 20.0, 10.0, plate);
+    ui.rounded(right - 36.0 + knob, middle - 8.0, 16.0, 16.0, 8.0, ink);
 }
 
 impl Launcher {
@@ -278,40 +379,82 @@ impl Launcher {
     }
 
     pub fn draw(&mut self, ui: &mut Ui) {
+        self.drawn = Instant::now();
         let mut spots = Vec::new();
         ui.rounded(0.0, 0.0, ui.w, ui.h, 0.0, color::bg());
-        if let Some(view) = self.gallery.get(&PANORAMA) {
-            let veil = if self.page == Page::Home {
-                VEIL
-            } else {
-                VEIL_PAGE
-            };
-            cover(ui, &view, [0.0, 0.0, ui.w, ui.h], 0.0);
-            ui.rounded(
-                0.0,
-                0.0,
-                ui.w,
-                ui.h,
-                0.0,
-                color::with_alpha(color::bg(), veil),
-            );
-        }
+        self.draw_behind(ui, 1.0);
         if self.page == Page::Home {
             self.draw_home(ui, &mut spots);
         } else {
             self.draw_page(ui, &mut spots);
         }
         self.draw_hints(ui, &mut spots);
+        // A page fades in from under what is behind it.
+        self.draw_behind(ui, self.motion.coming());
         self.spots = spots;
+    }
+
+    /// The landscape, as dark as this page's words need it.
+    fn draw_behind(&self, ui: &mut Ui, whole: f32) {
+        if whole <= 0.0 {
+            return;
+        }
+        if let Some(scene) = self.gallery.get(&Art::Scene) {
+            drift(ui, &scene, self.motion.time(), whole);
+            if whole == 1.0 {
+                petals(ui, self.motion.time());
+            }
+        }
+        let (w, h) = (ui.w, ui.h);
+        let dark = |by: f32| color::with_alpha(color::bg(), by * whole);
+        if self.page != Page::Home {
+            ui.rounded(0.0, 0.0, w, h, 0.0, dark(VEIL));
+            return;
+        }
+        let [left, bottom, top] = SHADES;
+        let [across, down] = &self.shades;
+        for (picture, area, part, by) in [
+            (across, [0.0, 0.0, w * 0.66, h], WHOLE, left),
+            (down, [0.0, h * 0.38, w, h * 0.62], WHOLE, bottom),
+            (down, [0.0, 0.0, w, 120.0], [0.0, 1.0, 1.0, 0.0], top),
+        ] {
+            ui.picture(picture, area, part, 0.0, dark(by));
+        }
+    }
+
+    /// The same place at once for a player who wants menus to stand still.
+    fn wobbling(&self, wobble: &Wobble, area: Area) -> Area {
+        match self.pad.menu_motion {
+            true => wobble.towards(area),
+            false => area,
+        }
+    }
+
+    /// The plate and ring of what is in focus, under its words: on its way there from the last one.
+    fn highlight(&self, ui: &mut Ui, area: Area) {
+        glass(
+            ui,
+            self.wobbling(&self.motion.focus, larger(area, GROWN)),
+            true,
+        );
     }
 
     fn draw_page(&self, ui: &mut Ui, spots: &mut Vec<(Area, Spot)>) {
         let width = ui.w - 2.0 * GUTTER;
         let title = self.title();
-        let size = ui.fit(Face::Medium, ui_theme::sizes().display, &title, width);
-        label(ui, [GUTTER, TOP, width, TITLE], size, color::text(), &title);
+        let size = ui.fit(Face::SemiBold, ui_theme::sizes().display, &title, width);
+        let above = TOP + RISE * self.motion.coming();
+        ui.text_line(
+            Face::SemiBold,
+            size,
+            TITLE,
+            GUTTER,
+            above,
+            color::text(),
+            &title,
+        );
         // Why something wasn't done stands where the page's line does: nothing moves, nothing is covered.
-        let y = TOP + TITLE + 4.0;
+        let y = above + TITLE + 4.0;
         let below = match (&self.refused, self.about()) {
             (Some(why), _) => {
                 ui.rounded(GUTTER, y + 9.0, 6.0, 6.0, 3.0, color::accent());
@@ -338,17 +481,27 @@ impl Launcher {
                 plate(ui, [GUTTER, top, width, ROW]);
                 let field = [GUTTER + 16.0, top, width, ROW];
                 let after = label(ui, field, ui_theme::sizes().title, color::text(), words);
-                let caret = GUTTER + 18.0 + after;
-                ui.rounded(caret, top + 14.0, 2.0, ROW - 28.0, 0.0, color::accent());
-                keyboard.draw(ui, false, self.glyphs);
+                let caret = [GUTTER + 18.0 + after, top + 14.0, 2.0, ROW - 28.0];
+                let [x, _, w, _] = self.motion.glide(Slot::Caret, caret);
+                let seen = 0.6 + 0.4 * (self.motion.time() * 6.0).sin();
+                let ink = color::with_alpha(color::accent(), seen);
+                ui.rounded(x, caret[1], w, caret[3], 0.0, ink);
+                let motion = self.pad.menu_motion.then_some(&self.motion.keys);
+                keyboard.draw(ui, false, self.glyphs, KEYS, motion);
             }
             Page::SignIn(_, Some(code)) => draw_code(ui, code, GUTTER, top),
             Page::Game(bytes, all) => {
-                let came = width * *bytes as f32 / (*all).max(1) as f32;
+                let came = (width * *bytes as f32 / (*all).max(1) as f32).max(BAR);
                 ui.rounded(GUTTER, top, width, BAR, BAR / 2.0, color::hover());
-                if came >= BAR {
-                    ui.rounded(GUTTER, top, came, BAR, BAR / 2.0, color::accent());
-                }
+                let [_, _, came, _] = self.motion.glide(Slot::Bar, [GUTTER, 0.0, came, 0.0]);
+                ui.rounded(GUTTER, top, came, BAR, BAR / 2.0, color::accent());
+                // A light goes along it: it works, also while the number stands.
+                let long = came * 0.18;
+                let at = (self.motion.time() * 0.55).fract();
+                let seen = 0.45 * (at * std::f32::consts::PI).sin();
+                let ink = color::with_alpha(color::text(), seen);
+                let x = GUTTER + (came - long) * at;
+                ui.rounded(x, top, long, BAR, BAR / 2.0, ink);
             }
             Page::SignIn(..) | Page::Starting(_) | Page::Getting(..) => {}
             _ => self.draw_beside(ui, top, spots),
@@ -411,11 +564,17 @@ impl Launcher {
         let seen = rows.len().saturating_sub(first).min(shown);
         if seen > 0 {
             plate(ui, [x, top, width, seen as f32 * ROW]);
+            let y = top + (self.focus - first) as f32 * ROW;
+            self.highlight(ui, [x, y, width, ROW]);
         }
         for (i, row) in rows.iter().enumerate().skip(first).take(shown) {
             let area = [x, top + (i - first) as f32 * ROW, width, ROW];
             let thumb = [x + 16.0, area[1] + (ROW - THUMB) / 2.0, THUMB, THUMB];
             draw_row(ui, area, row, i == self.focus);
+            if let Some(on) = row.on {
+                let knob = self.motion.glide(Slot::Switch(i), switch(on));
+                draw_switch(ui, x + width - 16.0, area[1] + ROW / 2.0, on, knob[0]);
+            }
             let world = match &self.page {
                 Page::Worlds(profile) => self.world_picture(profile, &self.worlds(profile)[i]),
                 _ => None,
@@ -492,14 +651,8 @@ impl Launcher {
         if let Page::Edit(profile) | Page::Remove(profile) = &self.page {
             if let Some((skin, slim)) = self.worn(profile) {
                 let height = (h - 2.0 * GAP).min(320.0);
-                figure(
-                    ui,
-                    &skin,
-                    slim,
-                    x + w / 2.0,
-                    area[1] + (h - height) / 2.0,
-                    height,
-                );
+                let place = [x + w / 2.0, area[1] + (h - height) / 2.0, height];
+                figure(ui, &skin, slim, place, self.breath());
             }
             return;
         }
@@ -535,21 +688,25 @@ impl Launcher {
         let across = ((width + APART) / COLUMNS as f32).floor();
         let shown = (((ui.h - 64.0 - top) / (SKIN + APART)).floor() as usize).max(1);
         let first = (self.focus / COLUMNS + 1).saturating_sub(shown) * COLUMNS;
-        for i in (first..=looks.len()).take(shown * COLUMNS) {
+        let place = |i: usize| {
             let at = i - first;
             let x = GUTTER + (at % COLUMNS) as f32 * across;
             let y = top + (at / COLUMNS) as f32 * (SKIN + APART);
-            let area = [x, y, across - APART, SKIN];
-            if i == self.focus {
-                ring(ui, area);
-                ui.rounded(x, y, area[2], SKIN, ui_theme::radius_plate(), color::bg());
+            [x, y, across - APART, SKIN]
+        };
+        self.highlight(ui, place(self.focus));
+        for i in (first..=looks.len()).take(shown * COLUMNS) {
+            let area = place(i);
+            let [x, y, ..] = area;
+            if i != self.focus {
+                plate(ui, area);
             }
-            plate(ui, area);
             let middle = x + area[2] / 2.0;
             let name = match i.checked_sub(1).map(|at| &looks[at]) {
                 Some(look) => {
                     if let Some(skin) = self.gallery.get(&Art::Skin(look.skin.clone())) {
-                        figure(ui, &skin, look.slim, middle, y + 14.0, 140.0);
+                        let breath = if i == self.focus { self.breath() } else { 0.0 };
+                        figure(ui, &skin, look.slim, [middle, y + 14.0, 140.0], breath);
                     }
                     match look.slim {
                         true => lang::tr("horizon.console.skin.slim", &[&look.name]),
@@ -609,175 +766,181 @@ impl Launcher {
                 about_world(world),
             ),
         };
-        let tiles_y = ui.h - 80.0 - TILE;
-        let top = TOP + TAB + GAP;
-        let tall = tiles_y - GAP - top;
-        let hero = match profile {
-            Some(_) => width - FIGURE - APART,
-            None => width,
+        let tiles_y = ui.h - 76.0 - TILE + RISE * self.motion.coming();
+        let buttons_y = tiles_y - 32.0 - LARGE;
+        let room = width - FIGURE[0] - 2.0 * GAP;
+        // From the buttons up, as much as there is to say.
+        let words = match &self.refused {
+            Some(why) => wrap(ui, Face::Regular, sizes.body, why, SAID - 16.0)
+                .len()
+                .min(3),
+            None => wrap(ui, Face::Regular, sizes.body, &about, SAID)
+                .len()
+                .min(3),
         };
-        plate(ui, [GUTTER, top, hero, tall]);
-        // The world as it was, or one there could be.
-        let picture = profile
-            .zip(world)
-            .and_then(|(profile, world)| self.world_picture(profile, world))
-            .or_else(|| self.gallery.get(&Art::Game("gui/presets/isles")));
-        if let Some(picture) = picture {
-            cover(
-                ui,
-                &picture,
-                [GUTTER, top, tall, tall],
-                ui_theme::radius_plate(),
-            );
-        }
-        let x = GUTTER + tall + 32.0;
-        let room = GUTTER + hero - 32.0 - x;
-        let y = top + ((tall - 220.0) / 2.0).round();
-        ui.text_line(Face::Regular, sizes.body, LINE, x, y, color::muted(), &over);
-        let size = ui.fit(Face::Medium, HERO, &name, room);
-        label(ui, [x, y + LINE, room, 60.0], size, color::text(), &name);
-        let y = y + LINE + 64.0;
+        let y = buttons_y - 20.0 - words as f32 * LINE;
         match &self.refused {
             Some(why) => {
-                ui.rounded(x, y + 9.0, 6.0, 6.0, 3.0, color::accent());
-                paragraph(ui, x + 16.0, y, room - 16.0, 3, why)
+                ui.rounded(GUTTER, y + 9.0, 6.0, 6.0, 3.0, color::accent());
+                paragraph(ui, GUTTER + 16.0, y, SAID - 16.0, 3, why)
             }
-            None => paragraph(ui, x, y, room, 3, &about),
+            None => paragraph(ui, GUTTER, y, SAID, 3, &about),
         };
+        let size = ui.fit(Face::SemiBold, HERO, &name, room);
+        let y = y - 80.0;
+        ui.text_line(
+            Face::SemiBold,
+            size,
+            76.0,
+            GUTTER - 2.0,
+            y,
+            color::text(),
+            &name,
+        );
+        ui.text_line(
+            Face::Medium,
+            sizes.body,
+            LINE,
+            GUTTER,
+            y - LINE,
+            color::accent(),
+            &over,
+        );
 
-        let buttons_y = y + 3.0 * LINE + 8.0;
         let goes = self.goes();
         let tiles = goes.iter().filter(|go| go.is_tile()).count().max(1) as f32;
         let tile = ((width - (tiles - 1.0) * APART) / tiles).floor();
-        let (mut button_x, mut tile_x) = (x, GUTTER);
-        for (i, go) in goes.into_iter().enumerate() {
-            // The one accent on this page is where the player is.
-            let focused = i == self.focus;
+        let (mut button_x, mut tile_x) = (GUTTER, GUTTER);
+        let mut placed = Vec::new();
+        for go in goes {
             let text = lang::get(self.go_label(go));
-            let area = match (go, profile) {
-                (Go::Skin, Some(profile)) => {
-                    let area = [GUTTER + width - FIGURE, top, FIGURE, tall];
-                    self.draw_player(ui, area, profile, &text, focused);
-                    area
+            let area = match go {
+                Go::Skin => {
+                    let [w, h] = FIGURE;
+                    [GUTTER + width - w, tiles_y - 32.0 - h, w, h]
                 }
-                (go, Some(profile)) if go.is_tile() => {
-                    let area = [tile_x, tiles_y, tile, TILE];
+                go if go.is_tile() => {
                     tile_x += tile + APART;
-                    self.draw_tile(ui, area, go, profile, &text, focused);
-                    area
+                    [tile_x - tile - APART, tiles_y, tile, TILE]
                 }
                 _ => {
-                    let (plate, ink) = match focused {
-                        true => (color::accent(), color::on_accent()),
-                        false => (color::hover(), color::text()),
-                    };
                     let w = (ui.measure(Face::Medium, 18.0, &text) + 56.0).round();
-                    let area = [button_x, buttons_y, w, LARGE];
-                    ui.rounded(button_x, buttons_y, w, LARGE, LARGE / 2.0, plate);
-                    label(ui, [button_x + 28.0, buttons_y, w, LARGE], 18.0, ink, &text);
                     button_x += w + 12.0;
-                    area
+                    [button_x - w - 12.0, buttons_y, w, LARGE]
                 }
             };
-            spots.push((area, Spot::Go(i)));
+            placed.push((go, text, area));
         }
+        // The one accent on this page is where the player is.
+        let large = |go: Go| go != Go::Skin && !go.is_tile();
+        if let Some((go, _, area)) = placed.get(self.focus) {
+            if large(*go) {
+                let area = larger(*area, GROWN / 2.0);
+                let [x, y, w, h] = self.wobbling(&self.motion.button, area);
+                ui.rounded(x, y, w, h, h / 2.0, color::accent());
+            } else {
+                self.highlight(ui, *area);
+            }
+        }
+        for (i, (go, text, area)) in placed.into_iter().enumerate() {
+            let focused = i == self.focus;
+            spots.push((area, Spot::Go(i)));
+            if large(go) {
+                let [x, y, w, h] = area;
+                let ink = if focused {
+                    color::on_accent()
+                } else {
+                    let dark = color::with_alpha(color::bg(), PLATE);
+                    ui.rounded(x, y, w, h, h / 2.0, dark);
+                    ui.rounded(x, y, w, h, h / 2.0, color::hover());
+                    color::text()
+                };
+                label(ui, [x + 28.0, y, w, h], 18.0, ink, &text);
+                continue;
+            }
+            if !focused {
+                plate(ui, area);
+            }
+            match profile {
+                Some(profile) if go == Go::Skin => self.draw_player(ui, area, profile, &text),
+                Some(profile) => self.draw_tile(ui, area, (i, go), profile, &text),
+                None => {}
+            }
+        }
+    }
+
+    /// Up and down as the player's chest.
+    fn breath(&self) -> f32 {
+        0.5 + 0.5 * (self.motion.time() * 2.2).sin()
     }
 
     /// Who plays, as they look.
-    fn draw_player(&self, ui: &mut Ui, area: Area, profile: &Profile, text: &str, focused: bool) {
+    fn draw_player(&self, ui: &mut Ui, area: Area, profile: &Profile, text: &str) {
         let [x, y, w, h] = area;
-        if focused {
-            ring(ui, area);
-            ui.rounded(x, y, w, h, ui_theme::radius_plate(), color::bg());
-        }
-        plate(ui, area);
         if let Some((skin, slim)) = self.worn(profile) {
-            figure(ui, &skin, slim, x + w / 2.0, y + 20.0, h - 84.0);
+            let place = [x + w / 2.0, y + 24.0, h - 88.0];
+            figure(ui, &skin, slim, place, self.breath());
         }
-        self.draw_words(ui, [x, y + h - 56.0, w, 56.0], text, "", focused);
-    }
-
-    /// Words across the bottom of a tile, the accent under them in focus.
-    fn draw_words(&self, ui: &mut Ui, area: Area, text: &str, detail: &str, focused: bool) {
-        let [x, y, w, h] = area;
-        let (ink, soft) = match focused {
-            true => (color::on_accent(), color::on_accent()),
-            false => (color::text(), color::muted()),
-        };
-        if focused {
-            // One piece with the ring, and square where it meets the picture.
-            let (left, wide) = (x - RING, w + 2.0 * RING);
-            let radius = ui_theme::radius_plate() + RING;
-            ui.rounded(left, y, wide, h + RING, radius, color::accent());
-            ui.rounded(left, y, wide, radius, 0.0, color::accent());
-        }
-        let room = w - 24.0;
-        let size = ui.fit(Face::Medium, ui_theme::sizes().body, text, room);
-        let first = if detail.is_empty() { h } else { h - 26.0 };
-        label(ui, [x + 12.0, y, room, first], size, ink, text);
-        let size = ui.fit(Face::Mono, ui_theme::sizes().caption, detail, room);
-        ui.text_line(Face::Mono, size, LINE, x + 12.0, y + h - 32.0, soft, detail);
+        let size = ui.fit(Face::Medium, ui_theme::sizes().body, text, w - 24.0);
+        let left = x + (w - ui.measure(Face::Medium, size, text)) / 2.0;
+        label(ui, [left, y + h - 50.0, w, 36.0], size, color::text(), text);
     }
 
     fn draw_tile(
         &self,
         ui: &mut Ui,
         area: Area,
-        go: Go,
+        (i, go): (usize, Go),
         profile: &Profile,
         text: &str,
-        focused: bool,
     ) {
         let [x, y, w, h] = area;
-        if focused {
-            ring(ui, area);
-            ui.rounded(x, y, w, h, ui_theme::radius_plate(), color::bg());
-        }
-        plate(ui, area);
-        let shown = [x + 6.0, y + 6.0, w - 12.0, h - WORDS - 12.0];
-        let side = 72.0;
-        let middle = [
-            x + (w - side) / 2.0,
-            shown[1] + (shown[3] - side) / 2.0,
-            side,
-            side,
-        ];
-        let [left, top, wide, high] = shown;
-        ui.rounded(
-            left,
-            top,
-            wide,
-            high,
-            ui_theme::radius(),
-            color::hex(go_colour(go), 255),
-        );
-        let mut art = |own: Option<&Art>, stand_in| self.draw_art(ui, middle, own, stand_in);
+        // From its tile, which rises with the page.
+        let icon = [EDGE, EDGE, ICON, ICON];
+        let icon = larger(icon, if i == self.focus { GROWN } else { 0.0 });
+        let [left, top, side, _] = self.motion.glide(Slot::Icon(i), icon);
+        let icon = [x + left, y + top, side, side];
         match go {
             Go::Worlds => {
-                // The one before the last, which is above.
-                let worlds = self.worlds(profile);
-                let world = worlds.get(1).or(worlds.first());
+                let world = self.worlds(profile).first();
                 match world.and_then(|world| self.world_picture(profile, world)) {
-                    Some(picture) => cover(ui, &picture, shown, ui_theme::radius()),
-                    None => art(None, "block/grass_block_side"),
+                    // As wide as the words below it.
+                    Some(picture) => {
+                        let wide = [x + EDGE, y + EDGE, w - 2.0 * EDGE, ICON];
+                        cover(ui, &picture, wide, ui_theme::radius());
+                    }
+                    None => self.draw_art(ui, icon, None, "block/grass_block_side"),
                 }
             }
             Go::Servers => {
-                let icon = (self.servers(profile).iter()).find_map(|server| server.icon.clone());
-                art(icon.map(Art::Encoded).as_ref(), "item/ender_eye");
+                let own = (self.servers(profile).iter()).find_map(|server| server.icon.clone());
+                self.draw_art(ui, icon, own.map(Art::Encoded).as_ref(), "item/ender_eye");
             }
             Go::Shelf(kind) => {
                 let own = (self.has(profile)).and_then(|has| has.things[kind as usize].1.as_ref());
-                art(own, kind_art(kind));
+                self.draw_art(ui, icon, own, kind_art(kind));
             }
             _ => {
                 if let Some((skin, _)) = self.worn(profile) {
-                    face(ui, &skin, middle[0], middle[1], side);
+                    face(ui, &skin, icon[0], icon[1], side);
                 }
             }
         }
+        let room = w - 2.0 * EDGE;
+        let size = ui.fit(Face::Medium, ui_theme::sizes().body, text, room);
+        let below = y + h - 56.0;
+        label(ui, [x + EDGE, below, room, 26.0], size, color::text(), text);
         let detail = self.go_detail(go, profile);
-        self.draw_words(ui, [x, y + h - WORDS, w, WORDS], text, &detail, focused);
+        let size = ui.fit(Face::Mono, ui_theme::sizes().caption, &detail, room);
+        ui.text_line(
+            Face::Mono,
+            size,
+            20.0,
+            x + EDGE,
+            below + 26.0,
+            color::muted(),
+            &detail,
+        );
     }
 
     fn go_label(&self, go: Go) -> &'static str {
@@ -852,12 +1015,15 @@ impl Launcher {
             first += 1;
         }
         let end = x + room;
+        let before: f32 = widths[first..current].iter().sum();
+        let pill = [x + before, y, widths[current], TAB];
+        let pill = self.wobbling(&self.motion.tab, pill);
+        ui.rounded(pill[0], y, pill[2], TAB, TAB / 2.0, color::text());
         for (i, ((text, spot), w)) in tabs.iter().zip(widths).enumerate().skip(first) {
             if x + w > end && i > current {
                 break;
             }
             let ink = if i == current {
-                ui.rounded(x, y, w, TAB, TAB / 2.0, color::text());
                 color::bg()
             } else {
                 color::text()
@@ -900,18 +1066,6 @@ impl Launcher {
     }
 }
 
-/// Behind a tile's picture: each is found by its colour.
-fn go_colour(go: Go) -> u32 {
-    match go {
-        Go::Servers => 0x2f7f86,
-        Go::Shelf(Kind::Packs) => 0xb8604a,
-        Go::Shelf(Kind::Shaders) => 0x3f5fa8,
-        Go::Shelf(Kind::Mods) => 0x4f8a45,
-        Go::Edit => 0x7a63c9,
-        _ => 0x6fa8dc,
-    }
-}
-
 fn kind_art(kind: Kind) -> &'static str {
     match kind {
         Kind::Packs => "item/painting",
@@ -924,22 +1078,12 @@ fn kind_art(kind: Kind) -> &'static str {
 fn draw_row(ui: &mut Ui, area: Area, row: &Row, focused: bool) {
     let [x, y, width, height] = area;
     let sizes = ui_theme::sizes();
-    if focused {
-        ui.rounded(
-            x,
-            y,
-            width,
-            height,
-            ui_theme::radius_plate(),
-            color::hover(),
-        );
-    } else {
+    if !focused {
         ui.rounded(x, y + height - 1.0, width, 1.0, 0.0, color::border());
     }
     let left = x + INDENT;
     let mut right = x + width - 16.0;
-    if let Some(on) = row.on {
-        switch(ui, right, y + height / 2.0, on);
+    if row.on.is_some() {
         right -= 52.0;
     }
     if !row.detail.is_empty() {
